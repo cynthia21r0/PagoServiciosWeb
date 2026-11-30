@@ -14,13 +14,13 @@ import {
   ESTADOS_CIVILES_VALIDOS,
   ESTADOS_MEXICO,
   HOUSE_NUMBER_REGEX,
-  INCOME_FORMAT_REGEX,
   MOBILE_MX_REGEX,
   MUNICIPALITY_REGEX,
   OCCUPATION_REGEX,
   PERSON_NAME_REGEX,
   PHONE_10_REGEX,
   POSTAL_CODE_5_REGEX,
+  RANGOS_INGRESO_MENSUAL,
   RFC_REGEX,
   SEXOS_VALIDOS,
   evaluatePasswordChecklist,
@@ -39,6 +39,7 @@ interface ValidationRuleItem {
 
 type RegisterControlName =
   | 'nombre'
+  | 'segundoNombre'
   | 'apellidoPaterno'
   | 'apellidoMaterno'
   | 'fechaNacimiento'
@@ -64,7 +65,8 @@ type RegisterControlName =
   | 'confirmPassword';
 
 const FIELD_LABELS: Record<RegisterControlName, string> = {
-  nombre: 'Nombre(s)',
+  nombre: 'Primer nombre',
+  segundoNombre: 'Segundo nombre',
   apellidoPaterno: 'Apellido paterno',
   apellidoMaterno: 'Apellido materno',
   fechaNacimiento: 'Fecha de nacimiento',
@@ -204,9 +206,9 @@ function computeMaxAdultBirthDate(): string {
             </div>
 
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
-              <div class="sm:col-span-2">
+              <div>
                 <label for="reg-nombre" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                  Nombre(s) *
+                  Primer nombre *
                 </label>
                 <input
                   id="reg-nombre"
@@ -214,7 +216,7 @@ function computeMaxAdultBirthDate(): string {
                   maxlength="50"
                   autocomplete="given-name"
                   formControlName="nombre"
-                  placeholder="Ej. Ana María"
+                  placeholder="Ej. Ana"
                   (focus)="focusedField.set('nombre')"
                   (input)="onLettersOnlyTitleCase('nombre', 50, $event)"
                   (blur)="onTitleCaseBlur('nombre')"
@@ -224,6 +226,34 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('nombre'); track rule.label) {
                       <li [class]="ruleClass('nombre', rule.met)">
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-segundo-nombre" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                  Segundo nombre (opcional)
+                </label>
+                <input
+                  id="reg-segundo-nombre"
+                  type="text"
+                  maxlength="50"
+                  autocomplete="additional-name"
+                  formControlName="segundoNombre"
+                  placeholder="Ej. María"
+                  (focus)="focusedField.set('segundoNombre')"
+                  (input)="onLettersOnlyTitleCase('segundoNombre', 50, $event)"
+                  (blur)="onTitleCaseBlur('segundoNombre')"
+                  [class]="inputClass('segundoNombre', true)"
+                />
+                @if (shouldShowRules('segundoNombre') && form.controls.segundoNombre.value.length > 0) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('segundoNombre'); track rule.label) {
+                      <li [class]="ruleClass('segundoNombre', rule.met)">
                         <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
@@ -430,18 +460,18 @@ function computeMaxAdultBirthDate(): string {
                 <label for="reg-ingreso" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Ingreso mensual (MXN) *
                 </label>
-                <input
+                <select
                   id="reg-ingreso"
-                  type="text"
-                  inputmode="decimal"
-                  maxlength="13"
                   formControlName="ingresoMensual"
-                  placeholder="Ej. 15000.00"
                   (focus)="focusedField.set('ingresoMensual')"
-                  (input)="onDecimalAmountInput($event)"
                   (blur)="onTrimBlur('ingresoMensual')"
-                  [class]="inputClass('ingresoMensual') + ' font-mono'"
-                />
+                  [class]="inputClass('ingresoMensual')"
+                >
+                  <option value="">Selecciona un rango de ingreso...</option>
+                  @for (rango of rangosIngreso; track rango.value) {
+                    <option [value]="rango.value">{{ rango.label }}</option>
+                  }
+                </select>
                 @if (shouldShowRules('ingresoMensual')) {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('ingresoMensual'); track rule.label) {
@@ -948,6 +978,7 @@ export class RegisterComponent {
   readonly themeService = inject(ThemeService);
 
   readonly estados = ESTADOS_MEXICO;
+  readonly rangosIngreso = RANGOS_INGRESO_MENSUAL;
   readonly maxBirthDate = computeMaxAdultBirthDate();
   readonly manualColoniaValue = MANUAL_COLONIA_OPTION;
 
@@ -970,7 +1001,8 @@ export class RegisterComponent {
 
   readonly form = this.fb.nonNullable.group(
     {
-      nombre: ['', [BackendValidators.personName('El nombre', true)]],
+      nombre: ['', [BackendValidators.personName('El primer nombre', true)]],
+      segundoNombre: ['', [BackendValidators.personName('El segundo nombre', false)]],
       apellidoPaterno: ['', [BackendValidators.personName('El apellido paterno', true)]],
       apellidoMaterno: ['', [BackendValidators.personName('El apellido materno', true)]],
       fechaNacimiento: ['', [BackendValidators.adultBirthDate()]],
@@ -1021,6 +1053,9 @@ export class RegisterComponent {
       if (this.form.controls[key].invalid) {
         missing.push(FIELD_LABELS[key]);
       }
+    }
+    if (this.form.controls.segundoNombre.invalid) {
+      missing.push(FIELD_LABELS.segundoNombre);
     }
     if (this.form.controls.numeroInterior.invalid) {
       missing.push(FIELD_LABELS.numeroInterior);
@@ -1109,6 +1144,16 @@ export class RegisterComponent {
           { label: 'Formato Title Case (Ej. Ana María)', met: isValidTitleCase(v) },
         ];
 
+      case 'segundoNombre':
+        return [
+          { label: 'Mínimo 2 caracteres si se captura (opcional)', met: v.length === 0 || (v.length >= 2 && v.length <= 50) },
+          {
+            label: 'Solo letras y espacios (sin números)',
+            met: v.length === 0 || (!/\d/.test(v) && PERSON_NAME_REGEX.test(v)),
+          },
+          { label: 'Formato Title Case (Ej. María)', met: v.length === 0 || isValidTitleCase(v) },
+        ];
+
       case 'fechaNacimiento':
         return [
           { label: 'Fecha válida seleccionada', met: /^\d{4}-\d{2}-\d{2}$/.test(v) && !ctrl.hasError('invalidDate') && !ctrl.hasError('future') },
@@ -1138,15 +1183,10 @@ export class RegisterComponent {
         ];
 
       case 'ingresoMensual': {
-        const num = Number(v);
         return [
           {
-            label: 'Solo números y hasta 2 decimales (sin letras)',
-            met: v.length > 0 && !/[a-zA-Z]/.test(v) && INCOME_FORMAT_REGEX.test(v),
-          },
-          {
-            label: 'Monto mayor a $0.00',
-            met: v.length > 0 && !Number.isNaN(num) && num >= 0.01 && num <= 99999999.99,
+            label: 'Selecciona un rango de ingreso mensual',
+            met: v.length > 0 && this.rangosIngreso.some((r) => r.value === v),
           },
         ];
       }
@@ -1263,7 +1303,7 @@ export class RegisterComponent {
   }
 
   onLettersOnlyTitleCase(
-    controlName: 'nombre' | 'apellidoPaterno' | 'apellidoMaterno' | 'pais',
+    controlName: 'nombre' | 'segundoNombre' | 'apellidoPaterno' | 'apellidoMaterno' | 'pais',
     maxLen: number,
     event: Event
   ): void {
@@ -1308,6 +1348,7 @@ export class RegisterComponent {
   onTitleCaseBlur(
     controlName:
       | 'nombre'
+      | 'segundoNombre'
       | 'apellidoPaterno'
       | 'apellidoMaterno'
       | 'ocupacion'
@@ -1604,6 +1645,7 @@ export class RegisterComponent {
       const v = this.form.getRawValue();
       const res = await this.authService.register({
         nombre: toTitleCase(v.nombre, true),
+        segundoNombre: v.segundoNombre.trim() ? toTitleCase(v.segundoNombre, true) : undefined,
         apellidoPaterno: toTitleCase(v.apellidoPaterno, true),
         apellidoMaterno: toTitleCase(v.apellidoMaterno, true),
         fechaNacimiento: v.fechaNacimiento.trim(),
@@ -1647,6 +1689,7 @@ export class RegisterComponent {
   private normalizeAllFieldsBeforeSubmit(): void {
     const titleFields: readonly (
       | 'nombre'
+      | 'segundoNombre'
       | 'apellidoPaterno'
       | 'apellidoMaterno'
       | 'ocupacion'
@@ -1658,6 +1701,7 @@ export class RegisterComponent {
       | 'calle'
     )[] = [
       'nombre',
+      'segundoNombre',
       'apellidoPaterno',
       'apellidoMaterno',
       'ocupacion',

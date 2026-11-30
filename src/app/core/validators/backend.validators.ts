@@ -94,6 +94,22 @@ export const ESTADOS_CIVILES_VALIDOS: readonly string[] = [
   'UNION_LIBRE',
 ];
 
+export interface MonthlyIncomeRangeOption {
+  readonly value: string;
+  readonly label: string;
+  readonly amount: number;
+}
+
+export const RANGOS_INGRESO_MENSUAL: readonly MonthlyIncomeRangeOption[] = [
+  { value: '5000.00', label: 'Menos de $5,000 MXN', amount: 5000 },
+  { value: '7500.00', label: '$5,000 a $10,000 MXN', amount: 7500 },
+  { value: '15000.00', label: '$10,001 a $20,000 MXN', amount: 15000 },
+  { value: '27500.00', label: '$20,001 a $35,000 MXN', amount: 27500 },
+  { value: '42500.00', label: '$35,001 a $50,000 MXN', amount: 42500 },
+  { value: '75000.00', label: '$50,001 a $100,000 MXN', amount: 75000 },
+  { value: '100001.00', label: 'Más de $100,000 MXN', amount: 100001 },
+];
+
 export interface PasswordChecklist {
   lengthOk: boolean;
   hasUpper: boolean;

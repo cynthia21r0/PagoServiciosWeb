@@ -42,9 +42,12 @@ export interface TicketResponseDto {
   producto: string;
   referenciaOTelefono: string;
   monto: number;
+  saldoDisponible?: number;
   numeroCuenta: string;
   fechaOperacion?: string;
   estatus: string;
+  mensaje?: string;
+  codigoRespuesta?: string;
   leyenda?: string;
   emisor: string;
 }

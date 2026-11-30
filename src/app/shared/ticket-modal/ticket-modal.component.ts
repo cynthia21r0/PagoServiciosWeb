@@ -32,13 +32,18 @@ import { AppIconComponent } from '../icon/icon.component';
             <dd style="margin:0;text-align:right;">
               <span
                 class="badge"
-                [class.badge-success]="t.estatus.toUpperCase() === 'EXITOSA'"
+                [class.badge-success]="t.estatus.toUpperCase().includes('EXITOS') || t.estatus.toUpperCase().includes('APROBAD')"
                 [class.badge-danger]="t.estatus.toUpperCase().includes('RECHAZ') || t.estatus.toUpperCase().includes('FALLID') || t.estatus.toUpperCase().includes('ERROR') || t.estatus.toUpperCase().includes('CANCEL')"
-                [class.badge-warning]="t.estatus.toUpperCase() !== 'EXITOSA' && !t.estatus.toUpperCase().includes('RECHAZ') && !t.estatus.toUpperCase().includes('FALLID') && !t.estatus.toUpperCase().includes('ERROR') && !t.estatus.toUpperCase().includes('CANCEL')"
+                [class.badge-warning]="!t.estatus.toUpperCase().includes('EXITOS') && !t.estatus.toUpperCase().includes('APROBAD') && !t.estatus.toUpperCase().includes('RECHAZ') && !t.estatus.toUpperCase().includes('FALLID') && !t.estatus.toUpperCase().includes('ERROR') && !t.estatus.toUpperCase().includes('CANCEL')"
               >
                 {{ t.estatus.replaceAll('_', ' ') }}
               </span>
             </dd>
+
+            @if (t.mensaje) {
+              <dt style="color:var(--text-secondary);">Mensaje</dt>
+              <dd style="margin:0;text-align:right;font-weight:600;">{{ t.mensaje }}</dd>
+            }
 
             <dt style="color:var(--text-secondary);">Producto</dt>
             <dd style="margin:0;text-align:right;font-weight:600;">{{ t.producto }}</dd>
@@ -70,14 +75,29 @@ import { AppIconComponent } from '../icon/icon.component';
               <dd class="mono" style="margin:0;text-align:right;">{{ t.idTransaccionProveedor }}</dd>
             }
 
+            @if (t.codigoRespuesta) {
+              <dt style="color:var(--text-secondary);">Código de respuesta</dt>
+              <dd class="mono" style="margin:0;text-align:right;font-weight:700;">{{ t.codigoRespuesta }}</dd>
+            }
+
+            @if (t.saldoDisponible !== undefined && t.saldoDisponible !== null) {
+              <dt style="color:var(--text-secondary);">Saldo disponible</dt>
+              <dd style="margin:0;text-align:right;font-weight:700;">
+                {{ t.saldoDisponible | currency:'MXN':'symbol':'1.2-2' }}
+              </dd>
+            }
+
             @if (t.fechaOperacion) {
               <dt style="color:var(--text-secondary);">Fecha</dt>
-              <dd style="margin:0;text-align:right;">{{ t.fechaOperacion | date:'dd/MM/yyyy HH:mm' }}</dd>
+              <dd style="margin:0;text-align:right;">{{ t.fechaOperacion | date:'yyyy/MM/dd HH:mm:ss' }}</dd>
             }
           </dl>
 
           @if (t.leyenda) {
-            <p style="margin:14px 0 0;font-size:0.8rem;color:var(--text-secondary);">{{ t.leyenda }}</p>
+            <div style="margin:14px 0 0;padding:12px;border-radius:10px;background:rgba(220,38,38,0.08);border:1px solid rgba(220,38,38,0.25);font-size:0.8rem;">
+              <div style="font-weight:700;margin-bottom:4px;">Dudas y aclaraciones</div>
+              <div style="color:var(--text-secondary);">{{ t.leyenda }}</div>
+            </div>
           }
 
           <div style="display:flex;gap:10px;margin-top:20px;">
