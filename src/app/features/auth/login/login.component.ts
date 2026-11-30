@@ -4,31 +4,50 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../../core/models/api-error.model';
 import { AlertService } from '../../../core/services/alert.service';
+import { ThemeService } from '../../../core/services/theme.service';
 import { BackendValidators } from '../../../core/validators/backend.validators';
+import { AppIconComponent } from '../../../shared/icon/icon.component';
 import { AuthService } from '../auth.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, AppIconComponent],
   template: `
-    <div class="flex min-h-screen items-center justify-center bg-[#f7f6fa] px-4 py-8">
+    <div class="flex min-h-screen items-center justify-center bg-[#f7f6fa] px-4 py-8 dark:bg-[#0f0d16]">
       <div class="w-full max-w-md">
-        <div class="mb-6 flex items-center gap-3">
-          <span
-            class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-violet-800 text-base font-bold text-white"
-          >
-            G
-          </span>
-          <div>
-            <div class="text-lg font-bold tracking-tight text-zinc-900">GestoPago Bank</div>
-            <div class="text-xs text-zinc-500">Portal Web de Comercio Digital</div>
+        <div class="mb-6 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span
+              class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-violet-800 text-white shadow-xs dark:bg-violet-600"
+            >
+              <app-icon name="landmark" [size]="23" />
+            </span>
+            <div>
+              <div class="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                GestoPago Banco Digital
+              </div>
+              <div class="text-sm text-zinc-500 dark:text-zinc-400">
+                Portal Web de Comercio Digital
+              </div>
+            </div>
           </div>
+
+          <button
+            type="button"
+            class="btn btn-outline"
+            style="padding:9px 11px;"
+            [attr.aria-label]="themeService.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+            [title]="themeService.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+            (click)="themeService.toggle()"
+          >
+            <app-icon [name]="themeService.isDark() ? 'sun' : 'moon'" [size]="19" />
+          </button>
         </div>
 
-        <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs sm:p-7">
-          <h1 class="text-xl font-bold text-zinc-900">Iniciar sesión</h1>
-          <p class="mt-1 mb-5 text-sm text-zinc-600">
+        <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs sm:p-7 dark:border-[#2f2942] dark:bg-[#1c1829]">
+          <h1 class="text-xl font-bold text-zinc-900 dark:text-zinc-50">Iniciar sesión</h1>
+          <p class="mt-1 mb-5 text-sm text-zinc-600 dark:text-zinc-400">
             Usa las mismas credenciales de tu app móvil. Solo se permite una sesión activa a la vez.
           </p>
 
@@ -77,10 +96,12 @@ import { AuthService } from '../auth.service';
                 <button
                   type="button"
                   class="btn btn-outline"
-                  style="padding:10px 12px;font-size:0.8rem;"
+                  style="padding:10px 12px;"
+                  [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                  [title]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
                   (click)="showPassword.set(!showPassword())"
                 >
-                  {{ showPassword() ? 'Ocultar' : 'Ver' }}
+                  <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="19" />
                 </button>
               </div>
               @if (showError('password')) {
@@ -96,14 +117,15 @@ import { AuthService } from '../auth.service';
               @if (loading()) {
                 <span class="spinner"></span> Validando...
               } @else {
-                Continuar a verificación 2FA
+                <app-icon name="shield" [size]="18" />
+                <span>Continuar a verificación 2FA</span>
               }
             </button>
           </form>
 
-          <div class="mt-5 text-center text-sm text-zinc-600">
+          <div class="mt-5 text-center text-sm text-zinc-600 dark:text-zinc-400">
             ¿Aún no tienes cuenta?
-            <a routerLink="/registro" class="font-semibold text-violet-800 hover:underline">
+            <a routerLink="/registro" class="font-semibold text-violet-800 hover:underline dark:text-violet-400">
               Crear cuenta
             </a>
           </div>
@@ -117,6 +139,7 @@ export class LoginComponent {
   private readonly router = inject(Router);
   private readonly alert = inject(AlertService);
   readonly authService = inject(AuthService);
+  readonly themeService = inject(ThemeService);
 
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);

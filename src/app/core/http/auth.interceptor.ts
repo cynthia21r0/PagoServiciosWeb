@@ -17,6 +17,14 @@ const PUBLIC_AUTH_PATHS: readonly string[] = [
   API_ENDPOINTS.auth.checkEmail,
 ];
 
+const OPERATION_SECRET_PATHS: readonly string[] = [
+  API_ENDPOINTS.transactions.pay,
+  API_ENDPOINTS.auth.changePinSecure,
+];
+
+const OPERATION_SECRET_ERROR_REGEX =
+  /pin|nip|password|contrase[nñ]a|otp|c[oó]digo\s*(?:2fa|de\s*verificaci[oó]n)?/i;
+
 export function mapHttpError(err: unknown, url = ''): ApiError {
   if (err instanceof ApiError) {
     return err;
@@ -59,12 +67,19 @@ export function mapHttpError(err: unknown, url = ''): ApiError {
   }
 
   const isPublicAuth = PUBLIC_AUTH_PATHS.some((p) => url.includes(p));
+  const isOperationSecretError =
+    OPERATION_SECRET_PATHS.some((p) => url.includes(p)) &&
+    OPERATION_SECRET_ERROR_REGEX.test(message);
 
   switch (err.status) {
     case 400:
       return new ApiError('validation', message, 400, fieldErrors);
     case 401:
-      return new ApiError(isPublicAuth ? 'unauthorized' : 'sessionExpired', message, 401);
+      return new ApiError(
+        isPublicAuth || isOperationSecretError ? 'unauthorized' : 'sessionExpired',
+        message,
+        401
+      );
     case 403:
       return new ApiError('forbidden', message, 403);
     case 404:

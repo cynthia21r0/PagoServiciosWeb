@@ -1,11 +1,12 @@
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { TicketResponseDto } from '../../features/purchases/purchase.service';
+import { AppIconComponent } from '../icon/icon.component';
 
 @Component({
   selector: 'app-ticket-modal',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, DatePipe],
+  imports: [CommonModule, CurrencyPipe, DatePipe, AppIconComponent],
   template: `
     @if (ticket(); as t) {
       <div class="modal-backdrop" role="dialog" aria-modal="true" (click)="closed.emit()">
@@ -15,8 +16,9 @@ import { TicketResponseDto } from '../../features/purchases/purchase.service';
               <h3 style="margin:0;font-size:1.15rem;">{{ t.titulo }}</h3>
               <span style="font-size:0.8rem;color:var(--text-secondary);">{{ t.emisor }}</span>
             </div>
-            <button type="button" class="btn btn-outline" style="padding:6px 12px;" (click)="closed.emit()">
-              Cerrar
+            <button type="button" class="btn btn-outline" style="padding:7px 12px;" (click)="closed.emit()">
+              <app-icon name="x" [size]="17" />
+              <span>Cerrar</span>
             </button>
           </div>
           <hr style="border:0;border-top:1px solid var(--border-dark);margin:12px 0;" />
@@ -80,7 +82,8 @@ import { TicketResponseDto } from '../../features/purchases/purchase.service';
 
           <div style="display:flex;gap:10px;margin-top:20px;">
             <button type="button" class="btn btn-outline btn-block" (click)="imprimir()">
-              Imprimir comprobante
+              <app-icon name="printer" [size]="18" />
+              <span>Imprimir comprobante</span>
             </button>
             <button type="button" class="btn btn-primary btn-block" (click)="closed.emit()">
               Aceptar

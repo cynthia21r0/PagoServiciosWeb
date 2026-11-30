@@ -6,22 +6,40 @@ import QRCode from 'qrcode';
 import { environment } from '../../../../environments/environment';
 import { ApiError } from '../../../core/models/api-error.model';
 import { AlertService } from '../../../core/services/alert.service';
+import { ThemeService } from '../../../core/services/theme.service';
 import { BackendValidators } from '../../../core/validators/backend.validators';
+import { AppIconComponent } from '../../../shared/icon/icon.component';
+import { AccountService } from '../../accounts/account.service';
+import { CatalogService } from '../../catalog/catalog.service';
+import { HistoryService } from '../../history/history.service';
 import { AuthService } from '../auth.service';
 
 @Component({
   selector: 'app-two-factor',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, AppIconComponent],
   template: `
     <div class="auth-shell">
       <div style="width:100%;max-width:480px;">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
             <h1 style="margin:0;font-size:1.25rem;">Verificación de identidad (2FA)</h1>
-            <button type="button" class="btn btn-outline" style="padding:6px 12px;" (click)="volver()">
-              Volver
-            </button>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button
+                type="button"
+                class="btn btn-outline"
+                style="padding:8px 10px;"
+                [attr.aria-label]="themeService.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                [title]="themeService.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                (click)="themeService.toggle()"
+              >
+                <app-icon [name]="themeService.isDark() ? 'sun' : 'moon'" [size]="18" />
+              </button>
+              <button type="button" class="btn btn-outline" style="padding:8px 12px;" (click)="volver()">
+                <app-icon name="arrow-left" [size]="16" />
+                <span>Volver</span>
+              </button>
+            </div>
           </div>
 
           @if (authService.challenge(); as ch) {
@@ -84,7 +102,8 @@ import { AuthService } from '../auth.service';
                 @if (loading()) {
                   <span class="spinner"></span> Verificando...
                 } @else {
-                  Verificar e ingresar
+                  <app-icon name="shield" [size]="18" />
+                  <span>Verificar e ingresar</span>
                 }
               </button>
             </form>
@@ -96,7 +115,8 @@ import { AuthService } from '../auth.service';
               [disabled]="loading() || cooldown() > 0"
               (click)="reenviarCorreo()"
             >
-              {{ cooldown() > 0 ? 'Reenviar código por correo (' + cooldown() + 's)' : 'Enviar código temporal por correo' }}
+              <app-icon name="mail" [size]="18" />
+              <span>{{ cooldown() > 0 ? 'Reenviar código por correo (' + cooldown() + 's)' : 'Enviar código temporal por correo' }}</span>
             </button>
           }
         </div>
@@ -134,7 +154,11 @@ export class TwoFactorComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
   private readonly alert = inject(AlertService);
+  private readonly accountService = inject(AccountService);
+  private readonly catalogService = inject(CatalogService);
+  private readonly historyService = inject(HistoryService);
   readonly authService = inject(AuthService);
+  readonly themeService = inject(ThemeService);
 
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -207,6 +231,9 @@ export class TwoFactorComponent implements OnInit, OnDestroy {
 
     try {
       await this.authService.validate2fa(this.form.controls.otp.value, forceClosePreviousSession);
+      this.accountService.reset();
+      this.catalogService.clearCache();
+      this.historyService.reset();
       this.sessionConflictMessage.set(null);
       void this.alert.toast('success', 'Verificación completada. ¡Bienvenido!');
       await this.router.navigate(['/catalogo']);

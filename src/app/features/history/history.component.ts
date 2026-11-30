@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ApiError } from '../../core/models/api-error.model';
 import { AlertService } from '../../core/services/alert.service';
 import { BackendValidators } from '../../core/validators/backend.validators';
+import { AppIconComponent } from '../../shared/icon/icon.component';
 import { TicketModalComponent } from '../../shared/ticket-modal/ticket-modal.component';
 import { AccountService } from '../accounts/account.service';
 import { PurchaseService, TicketResponseDto } from '../purchases/purchase.service';
@@ -19,13 +20,20 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
 @Component({
   selector: 'app-history',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, CurrencyPipe, DatePipe, TicketModalComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    CurrencyPipe,
+    DatePipe,
+    TicketModalComponent,
+    AppIconComponent,
+  ],
   template: `
     <div class="page-container">
       <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 class="m-0 text-xl font-bold text-zinc-900">Historial de operaciones</h1>
-          <p class="mt-1 text-sm text-zinc-600">
+          <h1 class="m-0 text-xl font-bold text-zinc-900 dark:text-zinc-50">Historial de operaciones</h1>
+          <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             Consulta tus compras exitosas, rechazadas y pendientes asociadas a tu cuenta.
           </p>
         </div>
@@ -35,7 +43,8 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
           [disabled]="historyService.loading()"
           (click)="recargar(true)"
         >
-          Actualizar
+          <app-icon name="refresh" [size]="17" />
+          <span>Actualizar</span>
         </button>
       </div>
 
@@ -129,8 +138,8 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
 
       @if (historyService.loading() && historyService.items().length === 0) {
         <div class="card py-11 text-center">
-          <span class="spinner" style="width:28px;height:28px;border-width:3px;border-color:#ddd6fe;border-top-color:#5b21b6;"></span>
-          <p class="mt-3 text-sm text-zinc-600">Consultando historial...</p>
+          <span class="spinner" style="width:28px;height:28px;border-width:3px;border-color:#ddd6fe;border-top-color:#7c3aed;"></span>
+          <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-300">Consultando historial...</p>
         </div>
       } @else if (historyService.error() && historyService.items().length === 0) {
         <div class="card py-10 text-center">
@@ -139,17 +148,19 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
         </div>
       } @else if (historyService.items().length === 0) {
         <div class="card py-11 text-center">
-          <h3 class="m-0 mb-2 text-base font-semibold text-zinc-900">Aún no tienes operaciones</h3>
-          <p class="m-0 text-sm text-zinc-600">
+          <h3 class="m-0 mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
+            Aún no tienes operaciones
+          </h3>
+          <p class="m-0 text-sm text-zinc-600 dark:text-zinc-300">
             Cuando realices una compra (exitosa o rechazada) aparecerá registrada aquí.
           </p>
         </div>
       } @else if (filteredItems().length === 0) {
         <div class="card py-10 text-center">
-          <h3 class="m-0 mb-2 text-base font-semibold text-zinc-900">
+          <h3 class="m-0 mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
             Sin movimientos con esos filtros
           </h3>
-          <p class="m-0 mb-4 text-sm text-zinc-600">
+          <p class="m-0 mb-4 text-sm text-zinc-600 dark:text-zinc-300">
             Ajusta el texto, estatus o rango de montos para ver tus operaciones.
           </p>
           <button type="button" class="btn btn-outline" (click)="limpiarFiltros()">
@@ -160,7 +171,7 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
         <div class="card overflow-x-auto p-0">
           <table class="w-full border-collapse text-sm">
             <thead>
-              <tr class="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600">
+              <tr class="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:border-[#2f2942] dark:bg-[#14111f] dark:text-zinc-400">
                 <th class="px-4 py-3.5">Fecha y hora</th>
                 <th class="px-4 py-3.5">Producto</th>
                 <th class="px-4 py-3.5">Estatus</th>
@@ -169,16 +180,16 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
                 <th class="px-4 py-3.5 text-right">Detalle</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-zinc-200">
+            <tbody class="divide-y divide-zinc-200 dark:divide-[#2f2942]">
               @for (item of filteredItems(); track item.folioTransaccion) {
-                <tr class="hover:bg-violet-50/40">
-                  <td class="whitespace-nowrap px-4 py-3.5 text-zinc-700">
+                <tr class="hover:bg-violet-50/40 dark:hover:bg-violet-950/30">
+                  <td class="whitespace-nowrap px-4 py-3.5 text-zinc-700 dark:text-zinc-300">
                     {{ item.fecha ? (item.fecha | date:'dd/MM/yyyy HH:mm') : '—' }}
                   </td>
                   <td class="px-4 py-3.5">
-                    <div class="font-semibold text-zinc-900">{{ item.producto }}</div>
+                    <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ item.producto }}</div>
                     @if (item.motivoRechazo) {
-                      <div class="mt-0.5 text-xs text-rose-700">{{ item.motivoRechazo }}</div>
+                      <div class="mt-0.5 text-xs text-rose-700 dark:text-rose-400">{{ item.motivoRechazo }}</div>
                     }
                   </td>
                   <td class="whitespace-nowrap px-4 py-3.5">
@@ -191,24 +202,28 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
                       {{ formatStatusLabel(item.estatus) }}
                     </span>
                   </td>
-                  <td class="mono px-4 py-3.5 text-xs text-zinc-600">
+                  <td class="mono px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400">
                     {{ item.numAutorizacion || item.upc }}
                   </td>
                   <td
                     class="whitespace-nowrap px-4 py-3.5 text-right font-bold"
                     [class.text-violet-800]="isSuccess(item.estatus)"
+                    [class.dark:text-violet-400]="isSuccess(item.estatus)"
                     [class.text-rose-700]="isRejected(item.estatus)"
+                    [class.dark:text-rose-400]="isRejected(item.estatus)"
                     [class.text-amber-700]="!isSuccess(item.estatus) && !isRejected(item.estatus)"
+                    [class.dark:text-amber-400]="!isSuccess(item.estatus) && !isRejected(item.estatus)"
                   >
                     {{ item.monto | currency:'MXN':'symbol':'1.2-2' }}
                   </td>
                   <td class="whitespace-nowrap px-4 py-3.5 text-right">
                     <button
                       type="button"
-                      class="btn btn-outline px-3 py-1.5 text-xs"
+                      class="btn btn-outline px-3 py-1.5 text-sm"
                       (click)="abrirDetalle(item)"
                     >
-                      {{ isSuccess(item.estatus) ? 'Ver comprobante' : 'Ver detalle' }}
+                      <app-icon [name]="isSuccess(item.estatus) ? 'receipt' : 'info'" [size]="16" />
+                      <span>{{ isSuccess(item.estatus) ? 'Ver comprobante' : 'Ver detalle' }}</span>
                     </button>
                   </td>
                 </tr>
@@ -343,11 +358,8 @@ export class HistoryComponent implements OnInit {
 
   async recargar(showFeedback = false): Promise<void> {
     this.ticketError.set(null);
-    let acc = this.accountService.selectedAccount();
-    if (!acc) {
-      await this.accountService.loadAccounts();
-      acc = this.accountService.selectedAccount();
-    }
+    await this.accountService.loadAccounts(showFeedback);
+    const acc = this.accountService.selectedAccount();
     if (acc) {
       await this.historyService.loadInitial(acc.numeroCuenta);
       if (showFeedback) {
@@ -406,7 +418,7 @@ export class HistoryComponent implements OnInit {
       fechaOperacion: item.fecha,
       estatus: item.estatus,
       leyenda: motivoParts.join(' '),
-      emisor: 'GestoPago Bank',
+      emisor: 'GestoPago Banco Digital',
     };
   }
 }

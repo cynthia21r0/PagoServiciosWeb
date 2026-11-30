@@ -4,6 +4,7 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AlertService } from '../../core/services/alert.service';
 import { BackendValidators } from '../../core/validators/backend.validators';
+import { AppIconComponent } from '../../shared/icon/icon.component';
 import { AccountService } from '../accounts/account.service';
 import {
   CatalogProduct,
@@ -18,7 +19,7 @@ import {
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, CurrencyPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, CurrencyPipe, AppIconComponent],
   template: `
     <div class="page-container">
       <section class="mb-5 rounded-xl bg-violet-900 p-6 text-white shadow-xs">
@@ -45,7 +46,8 @@ import {
               </span>
             }
             <button type="button" class="btn btn-outline" [disabled]="catalogService.loading()" (click)="recargar()">
-              Actualizar catálogo
+              <app-icon name="refresh" [size]="17" />
+              <span>Actualizar catálogo</span>
             </button>
           </div>
         </div>
@@ -153,17 +155,19 @@ import {
               </div>
 
               <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-outline" style="flex:1;padding:8px;" (click)="detailProduct.set(prod)">
-                  Detalle
+                <button type="button" class="btn btn-outline" style="flex:1;padding:9px;" (click)="detailProduct.set(prod)">
+                  <app-icon name="info" [size]="17" />
+                  <span>Detalle</span>
                 </button>
                 <button
                   type="button"
                   class="btn btn-primary"
-                  style="flex:1;padding:8px;"
+                  style="flex:1;padding:9px;"
                   [disabled]="!available(prod)"
                   (click)="irAComprar(prod)"
                 >
-                  Comprar
+                  <app-icon name="cart" [size]="17" />
+                  <span>Comprar</span>
                 </button>
               </div>
             </article>

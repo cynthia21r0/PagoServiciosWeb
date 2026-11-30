@@ -6,6 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../../core/models/api-error.model';
 import { AlertService } from '../../../core/services/alert.service';
 import { PostalCodeService } from '../../../core/services/postal-code.service';
+import { ThemeService } from '../../../core/services/theme.service';
 import {
   BackendValidators,
   CURP_REGEX,
@@ -26,6 +27,7 @@ import {
   isValidTitleCase,
   toTitleCase,
 } from '../../../core/validators/backend.validators';
+import { AppIconComponent } from '../../../shared/icon/icon.component';
 import { AuthService } from '../auth.service';
 
 const MANUAL_COLONIA_OPTION = '__MANUAL__';
@@ -121,51 +123,61 @@ function computeMaxAdultBirthDate(): string {
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, AppIconComponent],
   template: `
-    <div class="min-h-screen bg-[#f7f6fa] text-zinc-900">
-      <header class="border-b border-zinc-200 bg-white">
-        <div class="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5 sm:px-6">
+    <div class="min-h-screen bg-[#f7f6fa] text-zinc-900 dark:bg-[#0f0d16] dark:text-zinc-100">
+      <header class="border-b border-zinc-200 bg-white dark:border-[#2f2942] dark:bg-[#181424]">
+        <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div class="flex items-center gap-2.5">
             <span
-              class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-800 text-sm font-bold text-white"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-violet-800 text-white dark:bg-violet-600"
             >
-              G
+              <app-icon name="landmark" [size]="20" />
             </span>
             <div class="leading-tight">
-              <div class="text-sm font-bold tracking-tight text-zinc-900">GestoPago Bank</div>
-              <div class="text-xs text-zinc-500">Apertura de cuenta digital</div>
+              <div class="text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                GestoPago Banco Digital
+              </div>
+              <div class="text-xs text-zinc-500 dark:text-zinc-400">Apertura de cuenta digital</div>
             </div>
           </div>
-          <a
-            routerLink="/login"
-            class="rounded-lg border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-violet-800 transition hover:border-violet-300 hover:bg-violet-50 hover:no-underline"
-          >
-            Ya tengo cuenta
-          </a>
+
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-violet-800 transition hover:border-violet-300 hover:bg-violet-50 dark:border-[#3a3352] dark:bg-[#1c1829] dark:text-violet-300 dark:hover:bg-[#261f3d]"
+              [attr.aria-label]="themeService.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+              [title]="themeService.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+              (click)="themeService.toggle()"
+            >
+              <app-icon [name]="themeService.isDark() ? 'sun' : 'moon'" [size]="18" />
+            </button>
+            <a
+              routerLink="/login"
+              class="rounded-lg border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-violet-800 transition hover:border-violet-300 hover:bg-violet-50 hover:no-underline dark:border-[#3a3352] dark:bg-[#1c1829] dark:text-violet-300 dark:hover:bg-[#261f3d]"
+            >
+              Ya tengo cuenta
+            </a>
+          </div>
         </div>
       </header>
 
       <main class="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
         <div class="mb-6">
-          <h1 class="text-2xl font-bold tracking-tight text-zinc-900">Crear cuenta</h1>
-          <p class="mt-1 text-sm text-zinc-600">
+          <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">Crear cuenta</h1>
+          <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             Completa tus datos tal como aparecen en tu identificación oficial. El botón de registro
             se habilitará cuando todos los campos cumplan sus validaciones.
           </p>
         </div>
 
         @if (errorMessage(); as err) {
-          <div
-            class="mb-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-          >
+          <div class="alert alert-error">
             {{ err }}
           </div>
         }
         @if (successMessage(); as ok) {
-          <div
-            class="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-          >
+          <div class="alert alert-success">
             {{ ok }}
           </div>
         }
@@ -174,23 +186,26 @@ function computeMaxAdultBirthDate(): string {
           [formGroup]="form"
           (ngSubmit)="submit()"
           novalidate
-          class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white shadow-xs"
+          class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-[#2f2942] dark:border-[#2f2942] dark:bg-[#1c1829]"
         >
           <!-- 1. Datos personales -->
           <section class="p-5 sm:p-7">
             <div class="mb-5 flex items-baseline justify-between gap-2">
               <div>
-                <h2 class="text-base font-semibold text-zinc-900">1. Datos personales</h2>
-                <p class="text-xs text-zinc-500">
+                <h2 class="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
+                  <app-icon name="user" [size]="18" class="text-violet-700" />
+                  <span>1. Datos personales</span>
+                </h2>
+                <p class="text-sm text-zinc-500 dark:text-zinc-300">
                   Los nombres se formatean en Title Case y no aceptan números.
                 </p>
               </div>
-              <span class="text-xs font-medium text-violet-700">Obligatorio *</span>
+              <span class="text-sm font-medium text-violet-700">Obligatorio *</span>
             </div>
 
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
               <div class="sm:col-span-2">
-                <label for="reg-nombre" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-nombre" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Nombre(s) *
                 </label>
                 <input
@@ -209,7 +224,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('nombre'); track rule.label) {
                       <li [class]="ruleClass('nombre', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -218,7 +233,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-paterno" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-paterno" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Apellido paterno *
                 </label>
                 <input
@@ -237,7 +252,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('apellidoPaterno'); track rule.label) {
                       <li [class]="ruleClass('apellidoPaterno', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -246,7 +261,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-materno" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-materno" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Apellido materno *
                 </label>
                 <input
@@ -264,7 +279,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('apellidoMaterno'); track rule.label) {
                       <li [class]="ruleClass('apellidoMaterno', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -273,7 +288,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-fecha" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-fecha" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Fecha de nacimiento *
                 </label>
                 <input
@@ -289,7 +304,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('fechaNacimiento'); track rule.label) {
                       <li [class]="ruleClass('fechaNacimiento', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -298,7 +313,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-sexo" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-sexo" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Sexo *
                 </label>
                 <select
@@ -313,7 +328,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-curp" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-curp" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   CURP *
                 </label>
                 <input
@@ -331,7 +346,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('curp'); track rule.label) {
                       <li [class]="ruleClass('curp', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -340,7 +355,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-rfc" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-rfc" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   RFC *
                 </label>
                 <input
@@ -358,7 +373,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('rfc'); track rule.label) {
                       <li [class]="ruleClass('rfc', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -367,7 +382,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-civil" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-civil" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Estado civil *
                 </label>
                 <select
@@ -385,7 +400,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-ocupacion" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-ocupacion" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Ocupación *
                 </label>
                 <input
@@ -403,7 +418,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('ocupacion'); track rule.label) {
                       <li [class]="ruleClass('ocupacion', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -412,7 +427,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-ingreso" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-ingreso" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Ingreso mensual (MXN) *
                 </label>
                 <input
@@ -431,7 +446,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('ingresoMensual'); track rule.label) {
                       <li [class]="ruleClass('ingresoMensual', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -444,8 +459,11 @@ function computeMaxAdultBirthDate(): string {
           <!-- 2. Domicilio -->
           <section class="p-5 sm:p-7">
             <div class="mb-5">
-              <h2 class="text-base font-semibold text-zinc-900">2. Domicilio</h2>
-              <p class="text-xs text-zinc-500">
+              <h2 class="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
+                <app-icon name="map-pin" [size]="18" class="text-violet-700" />
+                <span>2. Domicilio</span>
+              </h2>
+              <p class="text-sm text-zinc-500 dark:text-zinc-300">
                 Al escribir tu código postal de 5 dígitos se consultará Postalia para rellenar país,
                 estado, ciudad, municipio, localidad y colonias.
               </p>
@@ -453,7 +471,7 @@ function computeMaxAdultBirthDate(): string {
 
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
               <div>
-                <label for="reg-cp" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-cp" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Código postal *
                 </label>
                 <div class="flex gap-2">
@@ -473,25 +491,28 @@ function computeMaxAdultBirthDate(): string {
                   />
                   <button
                     type="button"
-                    class="shrink-0 rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-45"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300 dark:hover:bg-violet-900/60"
                     [disabled]="cpLoading() || form.controls.codigoPostal.value.length !== 5"
                     (click)="buscarCodigoPostal(true)"
                   >
+                    <app-icon name="search" [size]="16" />
                     @if (cpLoading()) {
-                      Buscando...
+                      <span>Buscando...</span>
                     } @else {
-                      Buscar CP
+                      <span>Buscar CP</span>
                     }
                   </button>
                 </div>
 
                 @if (cpLoading()) {
-                  <p class="mt-1.5 text-xs text-violet-700">Consultando código postal en Postalia...</p>
+                  <p class="mt-1.5 text-sm text-violet-700 dark:text-violet-400">Consultando código postal en Postalia...</p>
                 } @else if (cpStatusMessage(); as cpMsg) {
                   <p
-                    class="mt-1.5 text-xs font-medium"
+                    class="mt-1.5 text-sm font-medium"
                     [class.text-emerald-700]="cpVerified()"
+                    [class.dark:text-emerald-400]="cpVerified()"
                     [class.text-zinc-600]="!cpVerified()"
+                    [class.dark:text-zinc-300]="!cpVerified()"
                   >
                     {{ cpMsg }}
                   </p>
@@ -501,7 +522,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('codigoPostal'); track rule.label) {
                       <li [class]="ruleClass('codigoPostal', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -510,7 +531,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-pais" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-pais" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   País
                 </label>
                 <input
@@ -527,7 +548,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-estado" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-estado" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Estado *
                 </label>
                 <select
@@ -543,7 +564,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-ciudad" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-ciudad" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Ciudad
                 </label>
                 <input
@@ -560,7 +581,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-municipio" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-municipio" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Municipio / Alcaldía *
                 </label>
                 <input
@@ -578,7 +599,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('municipio'); track rule.label) {
                       <li [class]="ruleClass('municipio', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -587,7 +608,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-localidad" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-localidad" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Localidad
                 </label>
                 <input
@@ -604,7 +625,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-colonia" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-colonia" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Colonia *
                 </label>
                 @if (coloniasDisponibles().length > 0 && !usarColoniaManual()) {
@@ -650,7 +671,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('colonia'); track rule.label) {
                       <li [class]="ruleClass('colonia', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -659,7 +680,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-calle" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-calle" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Calle *
                 </label>
                 <input
@@ -678,7 +699,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('calle'); track rule.label) {
                       <li [class]="ruleClass('calle', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -687,7 +708,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-num-ext" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-num-ext" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Número exterior *
                 </label>
                 <input
@@ -706,7 +727,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('numeroExterior'); track rule.label) {
                       <li [class]="ruleClass('numeroExterior', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -715,7 +736,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-num-int" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-num-int" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Número interior (opcional)
                 </label>
                 <input
@@ -734,7 +755,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('numeroInterior'); track rule.label) {
                       <li [class]="ruleClass('numeroInterior', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -747,15 +768,18 @@ function computeMaxAdultBirthDate(): string {
           <!-- 3. Contacto y contraseña -->
           <section class="p-5 sm:p-7">
             <div class="mb-5">
-              <h2 class="text-base font-semibold text-zinc-900">3. Contacto y seguridad</h2>
-              <p class="text-xs text-zinc-500">
+              <h2 class="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
+                <app-icon name="lock" [size]="18" class="text-violet-700" />
+                <span>3. Contacto y seguridad</span>
+              </h2>
+              <p class="text-sm text-zinc-500 dark:text-zinc-300">
                 Los últimos 4 dígitos de tu teléfono serán tu NIP transaccional inicial.
               </p>
             </div>
 
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
               <div>
-                <label for="reg-correo" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-correo" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Correo electrónico *
                 </label>
                 <input
@@ -777,7 +801,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('correo'); track rule.label) {
                       <li [class]="ruleClass('correo', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -786,7 +810,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-tel" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-tel" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Teléfono móvil (10 dígitos) *
                 </label>
                 <input
@@ -806,7 +830,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('telefono'); track rule.label) {
                       <li [class]="ruleClass('telefono', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -815,7 +839,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-pass" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-pass" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Contraseña *
                 </label>
                 <div class="flex gap-2">
@@ -832,16 +856,18 @@ function computeMaxAdultBirthDate(): string {
                   />
                   <button
                     type="button"
-                    class="shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                    class="inline-flex shrink-0 items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-violet-800 transition hover:border-violet-300 hover:bg-violet-50 dark:border-[#3a3352] dark:bg-[#14111f] dark:text-violet-300 dark:hover:bg-[#261f3d]"
+                    [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    [title]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
                     (click)="showPassword.set(!showPassword())"
                   >
-                    {{ showPassword() ? 'Ocultar' : 'Ver' }}
+                    <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="19" />
                   </button>
                 </div>
-                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
                   @for (rule of fieldRules('password'); track rule.label) {
                     <li [class]="ruleClass('password', rule.met)">
-                      <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                      <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                       <span>{{ rule.label }}</span>
                     </li>
                   }
@@ -849,7 +875,7 @@ function computeMaxAdultBirthDate(): string {
               </div>
 
               <div>
-                <label for="reg-pass-confirm" class="mb-1 block text-sm font-semibold text-zinc-800">
+                <label for="reg-pass-confirm" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Confirmar contraseña *
                 </label>
                 <input
@@ -867,7 +893,7 @@ function computeMaxAdultBirthDate(): string {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('confirmPassword'); track rule.label) {
                       <li [class]="ruleClass('confirmPassword', rule.met)">
-                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
                         <span>{{ rule.label }}</span>
                       </li>
                     }
@@ -878,16 +904,16 @@ function computeMaxAdultBirthDate(): string {
           </section>
 
           <!-- Resumen de faltantes y botón -->
-          <section class="bg-zinc-50/70 p-5 sm:p-7">
+          <section class="bg-zinc-50/70 p-5 sm:p-7 dark:bg-[#14111f]">
             @if (pendingFields().length > 0) {
               <div
-                class="mb-4 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-3 text-xs text-zinc-700"
+                class="mb-4 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-3 text-sm text-zinc-700 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-zinc-300"
               >
-                <div class="font-semibold text-violet-900">
+                <div class="font-semibold text-violet-900 dark:text-violet-300">
                   Faltan {{ pendingFields().length }}
                   {{ pendingFields().length === 1 ? 'campo por completar o corregir' : 'campos por completar o corregir' }}:
                 </div>
-                <p class="mt-1 leading-relaxed text-zinc-600">
+                <p class="mt-1 leading-relaxed text-zinc-600 dark:text-zinc-400">
                   {{ pendingFields().join(', ') }}
                 </p>
               </div>
@@ -895,14 +921,15 @@ function computeMaxAdultBirthDate(): string {
 
             <button
               type="submit"
-              class="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500"
+              class="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-800 px-5 py-3 text-base font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 dark:bg-violet-600 dark:hover:bg-violet-700 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
               [disabled]="!canSubmit()"
             >
               @if (loading()) {
                 <span class="spinner"></span>
                 <span>Creando cuenta...</span>
               } @else {
-                Crear cuenta
+                <app-icon name="user-plus" [size]="19" />
+                <span>Crear cuenta</span>
               }
             </button>
           </section>
@@ -918,6 +945,7 @@ export class RegisterComponent {
   private readonly alert = inject(AlertService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  readonly themeService = inject(ThemeService);
 
   readonly estados = ESTADOS_MEXICO;
   readonly maxBirthDate = computeMaxAdultBirthDate();
@@ -1027,23 +1055,23 @@ export class RegisterComponent {
 
   inputClass(name: RegisterControlName, optional = false): string {
     const base =
-      'w-full rounded-lg border bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 outline-none transition focus:ring-2';
+      'w-full rounded-lg border bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 outline-none transition focus:ring-2 dark:bg-[#14111f] dark:text-zinc-100 dark:placeholder:text-zinc-500';
     const c = this.form.controls[name];
     const hasVal = String(c.value ?? '').trim().length > 0;
 
     if (c.invalid && (c.dirty || c.touched)) {
-      return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15`;
+      return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-500/70`;
     }
     if (c.valid && (c.dirty || c.touched) && hasVal) {
       if (name === 'correo' && this.emailAvailable() === false) {
-        return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15`;
+        return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-500/70`;
       }
-      return `${base} border-emerald-500 focus:border-violet-700 focus:ring-violet-700/15`;
+      return `${base} border-emerald-500 focus:border-violet-700 focus:ring-violet-700/15 dark:border-emerald-500/70`;
     }
     if (optional && hasVal && c.valid) {
-      return `${base} border-zinc-300 focus:border-violet-700 focus:ring-violet-700/15`;
+      return `${base} border-zinc-300 focus:border-violet-700 focus:ring-violet-700/15 dark:border-[#3a3352] dark:focus:border-violet-500`;
     }
-    return `${base} border-zinc-300 focus:border-violet-700 focus:ring-violet-700/15`;
+    return `${base} border-zinc-300 focus:border-violet-700 focus:ring-violet-700/15 dark:border-[#3a3352] dark:focus:border-violet-500`;
   }
 
   shouldShowRules(name: RegisterControlName): boolean {
@@ -1053,13 +1081,13 @@ export class RegisterComponent {
 
   ruleClass(name: RegisterControlName, met: boolean): string {
     if (met) {
-      return 'flex items-center gap-1.5 text-emerald-700';
+      return 'flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400';
     }
     const c = this.form.controls[name];
     if (c.dirty || c.touched) {
-      return 'flex items-center gap-1.5 text-rose-700';
+      return 'flex items-center gap-1.5 text-rose-700 dark:text-rose-400';
     }
-    return 'flex items-center gap-1.5 text-zinc-500';
+    return 'flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400';
   }
 
   fieldRules(name: RegisterControlName): ValidationRuleItem[] {

@@ -122,4 +122,32 @@ describe('PurchaseService + apiInterceptor (integracion HTTP)', () => {
     const out2 = await p2;
     expect(out2?.kind).toBe('communicationError');
   });
+
+  it('un 401 por PIN incorrecto en /transacciones/pagar rechaza la compra SIN cerrar la sesion', async () => {
+    let sessionExpiredCount = 0;
+    const sub = storage.sessionExpired$.subscribe(() => {
+      sessionExpiredCount++;
+    });
+
+    const promise = service.submitPurchase({
+      numeroCuenta: '0000000001',
+      idProducto: '582',
+      idServicio: '133',
+      telefonoOreferencia: '5512345678',
+      passwordOPin: '0000',
+    });
+
+    const req = httpMock.expectOne((r) => r.url.endsWith('/transacciones/pagar'));
+    req.flush(
+      { mensaje: 'El password o PIN de autorizacion es incorrecto' },
+      { status: 401, statusText: 'Unauthorized' }
+    );
+
+    const out = await promise;
+    sub.unsubscribe();
+    expect(out?.kind).toBe('rejected');
+    expect(out?.message).toContain('PIN');
+    expect(sessionExpiredCount).toBe(0);
+    expect(storage.getAccessToken()).toBe('jwt-web-test');
+  });
 });

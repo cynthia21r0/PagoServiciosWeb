@@ -5,43 +5,67 @@ import { environment } from '../../../../environments/environment';
 import { ApiError } from '../../../core/models/api-error.model';
 import { AlertService } from '../../../core/services/alert.service';
 import { BackendValidators } from '../../../core/validators/backend.validators';
+import { AppIconComponent } from '../../../shared/icon/icon.component';
 import { AccountService } from '../../accounts/account.service';
+import { CatalogService } from '../../catalog/catalog.service';
+import { HistoryService } from '../../history/history.service';
 import { AuthService } from '../auth.service';
 
 @Component({
   selector: 'app-security',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, CurrencyPipe],
+  imports: [CommonModule, ReactiveFormsModule, CurrencyPipe, AppIconComponent],
   template: `
-    <div class="page-container" style="max-width:680px;">
-      <div class="card" style="margin-bottom:20px;">
-        <h2 style="margin:0 0 10px;font-size:1.15rem;">Sesión activa y cuenta bancaria</h2>
-        <p style="margin:0 0 6px;color:var(--text-secondary);">
-          Usuario autenticado: <strong>{{ authService.session()?.email }}</strong>
+    <div class="page-container">
+      <div class="mb-6">
+        <h1 class="m-0 text-xl font-bold" style="color:var(--text-primary);">Seguridad de la cuenta</h1>
+        <p class="mt-1 text-sm" style="color:var(--text-secondary);">
+          Administra tu sesión activa y actualiza tu NIP transaccional protegido con 2FA.
         </p>
-        @if (accountService.selectedAccount(); as acc) {
-          <p style="margin:0 0 6px;color:var(--text-secondary);">
-            Cuenta: <span class="mono">{{ acc.numeroCuenta }}</span> ({{ acc.estatus }})
-          </p>
-          <p style="margin:0 0 16px;font-weight:700;color:var(--primary-light);">
-            Saldo disponible: {{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}
-          </p>
-        }
-        <div style="display:flex;gap:12px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline" (click)="verificarSesion()">
-            Verificar sesión con servidor
-          </button>
-          <button type="button" class="btn btn-danger" (click)="cerrarSesion()">
-            Cerrar sesión de forma segura
-          </button>
-        </div>
       </div>
 
-      <div class="card">
-        <h2 style="margin:0 0 6px;font-size:1.15rem;">Cambiar NIP transaccional (con 2FA)</h2>
-        <p style="margin:0 0 16px;color:var(--text-secondary);font-size:0.86rem;">
-          Protegido mediante contraseña de acceso y código de verificación 2FA (TOTP o correo).
-        </p>
+      <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div class="card lg:col-span-5">
+          <h2 style="margin:0 0 12px;font-size:1.15rem;">Sesión activa y cuenta bancaria</h2>
+          <p style="margin:0 0 8px;color:var(--text-secondary);">
+            Usuario autenticado:
+            <strong style="color:var(--text-primary);word-break:break-all;">
+              {{ authService.session()?.email }}
+            </strong>
+          </p>
+          @if (accountService.selectedAccount(); as acc) {
+            <p style="margin:0 0 8px;color:var(--text-secondary);">
+              Cuenta: <span class="mono" style="color:var(--text-primary);">{{ acc.numeroCuenta }}</span>
+              <span
+                class="badge"
+                style="margin-left:8px;"
+                [class.badge-success]="acc.estatus === 'ACTIVA'"
+                [class.badge-warning]="acc.estatus !== 'ACTIVA'"
+              >
+                {{ acc.estatus }}
+              </span>
+            </p>
+            <p style="margin:0 0 20px;font-weight:700;font-size:1.1rem;color:var(--primary-light);">
+              Saldo disponible: {{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}
+            </p>
+          }
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <button type="button" class="btn btn-outline btn-block" (click)="verificarSesion()">
+              <app-icon name="shield" [size]="18" />
+              <span>Verificar sesión con servidor</span>
+            </button>
+            <button type="button" class="btn btn-danger btn-block" (click)="cerrarSesion()">
+              <app-icon name="logout" [size]="18" />
+              <span>Cerrar sesión de forma segura</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card lg:col-span-7">
+          <h2 style="margin:0 0 6px;font-size:1.15rem;">Cambiar NIP transaccional (con 2FA)</h2>
+          <p style="margin:0 0 16px;color:var(--text-secondary);font-size:0.9rem;">
+            Protegido mediante contraseña de acceso y código de verificación 2FA (TOTP o correo).
+          </p>
 
         @if (error(); as err) {
           <div class="alert alert-error">{{ err }}</div>
@@ -57,7 +81,8 @@ import { AuthService } from '../auth.service';
           [disabled]="loading() || cooldown() > 0"
           (click)="solicitarOtp()"
         >
-          {{ cooldown() > 0 ? 'Reenviar código 2FA (' + cooldown() + 's)' : 'Solicitar código 2FA por correo' }}
+          <app-icon name="mail" [size]="18" />
+          <span>{{ cooldown() > 0 ? 'Reenviar código 2FA (' + cooldown() + 's)' : 'Solicitar código 2FA por correo' }}</span>
         </button>
 
         <form [formGroup]="form" (ngSubmit)="cambiarPin()" novalidate>
@@ -77,10 +102,12 @@ import { AuthService } from '../auth.service';
               <button
                 type="button"
                 class="btn btn-outline"
-                style="padding:10px 12px;font-size:0.8rem;"
+                style="padding:10px 12px;"
+                [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                [title]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
                 (click)="showPassword.set(!showPassword())"
               >
-                {{ showPassword() ? 'Ocultar' : 'Ver' }}
+                <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="19" />
               </button>
             </div>
             @if (showErr('password')) {
@@ -149,10 +176,16 @@ import { AuthService } from '../auth.service';
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block" [disabled]="loading()">
-            @if (loading()) { <span class="spinner"></span> Actualizando... } @else { Actualizar NIP }
+          <button type="submit" class="btn btn-primary btn-block" [disabled]="form.invalid || loading()">
+            @if (loading()) {
+              <span class="spinner"></span> Actualizando...
+            } @else {
+              <app-icon name="key" [size]="18" />
+              <span>Actualizar NIP</span>
+            }
           </button>
         </form>
+        </div>
       </div>
     </div>
   `,
@@ -160,6 +193,8 @@ import { AuthService } from '../auth.service';
 export class SecurityComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly alert = inject(AlertService);
+  private readonly catalogService = inject(CatalogService);
+  private readonly historyService = inject(HistoryService);
   readonly authService = inject(AuthService);
   readonly accountService = inject(AccountService);
 
@@ -242,6 +277,9 @@ export class SecurityComponent implements OnInit, OnDestroy {
       danger: true,
     });
     if (!confirmed) return;
+    this.accountService.reset();
+    this.catalogService.clearCache();
+    this.historyService.reset();
     await this.authService.logout();
     void this.alert.toast('info', 'Sesión cerrada de forma segura');
   }

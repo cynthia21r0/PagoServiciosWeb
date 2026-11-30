@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { API_ENDPOINTS } from '../../core/constants/api-endpoints';
 import { ApiError, GenericResponse } from '../../core/models/api-error.model';
+import { TokenStorageService } from '../../core/security/token-storage.service';
 
 export interface HistoryItemDto {
   folioTransaccion: number;
@@ -48,6 +49,7 @@ export function isSuccessStatus(estatus?: string): boolean {
 @Injectable({ providedIn: 'root' })
 export class HistoryService {
   private readonly http = inject(HttpClient);
+  private readonly storage = inject(TokenStorageService);
   private readonly baseUrl = environment.apiBaseUrl;
   readonly pageSize = 20;
 
@@ -58,6 +60,10 @@ export class HistoryService {
   readonly loadingMore = signal(false);
   readonly error = signal<string | null>(null);
   private activeAccount: string | null = null;
+
+  constructor() {
+    this.storage.sessionExpired$.subscribe(() => this.reset());
+  }
 
   recordRejectedAttempt(input: RejectedAttemptInput): void {
     const account = input.numeroCuenta.trim();

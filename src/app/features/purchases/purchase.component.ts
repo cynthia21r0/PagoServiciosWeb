@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../core/models/api-error.model';
 import { AlertService } from '../../core/services/alert.service';
 import { BackendValidators } from '../../core/validators/backend.validators';
+import { AppIconComponent } from '../../shared/icon/icon.component';
 import { TicketModalComponent } from '../../shared/ticket-modal/ticket-modal.component';
 import { AccountService } from '../accounts/account.service';
 import {
@@ -20,11 +21,21 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
 @Component({
   selector: 'app-purchase',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, CurrencyPipe, TicketModalComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    CurrencyPipe,
+    TicketModalComponent,
+    AppIconComponent,
+  ],
   template: `
     <div class="page-container" style="max-width:640px;">
       <div style="margin-bottom:14px;">
-        <a routerLink="/catalogo">← Volver al catálogo</a>
+        <a routerLink="/catalogo" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">
+          <app-icon name="arrow-left" [size]="17" />
+          <span>Volver al catálogo</span>
+        </a>
       </div>
 
       @if (!product()) {
@@ -95,16 +106,22 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                   [disabled]="purchaseService.submitting()"
                   (click)="verificarEstado()"
                 >
-                  @if (purchaseService.submitting()) { <span class="spinner"></span> Verificando... }
-                  @else { Verificar estado real (misma clave) }
+                  @if (purchaseService.submitting()) {
+                    <span class="spinner"></span> Verificando...
+                  } @else {
+                    <app-icon name="refresh" [size]="17" />
+                    <span>Verificar estado real (misma clave)</span>
+                  }
                 </button>
               }
               @if (out.kind === 'success' && out.response) {
                 <button type="button" class="btn btn-primary" (click)="verComprobante(out.response.folioTransaccion)">
-                  Ver comprobante oficial
+                  <app-icon name="receipt" [size]="17" />
+                  <span>Ver comprobante oficial</span>
                 </button>
                 <button type="button" class="btn btn-outline" (click)="nuevaCompra()">
-                  Realizar otra compra
+                  <app-icon name="cart" [size]="17" />
+                  <span>Realizar otra compra</span>
                 </button>
               }
             </div>
@@ -196,10 +213,12 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                   <button
                     type="button"
                     class="btn btn-outline"
-                    style="padding:10px 12px;font-size:0.8rem;"
+                    style="padding:10px 12px;"
+                    [attr.aria-label]="showSecret() ? 'Ocultar NIP o contraseña' : 'Mostrar NIP o contraseña'"
+                    [title]="showSecret() ? 'Ocultar NIP o contraseña' : 'Mostrar NIP o contraseña'"
                     (click)="showSecret.set(!showSecret())"
                   >
-                    {{ showSecret() ? 'Ocultar' : 'Ver' }}
+                    <app-icon [name]="showSecret() ? 'eye-off' : 'eye'" [size]="19" />
                   </button>
                 </div>
                 @if (showErr('passwordOPin')) {
@@ -207,7 +226,7 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                 }
               </div>
 
-              <p class="mono" style="font-size:0.75rem;color:var(--text-secondary);margin:0 0 16px;">
+              <p class="mono" style="font-size:0.8rem;color:var(--text-secondary);margin:0 0 16px;">
                 Clave de idempotencia: {{ purchaseService.idempotencyKey() }}
               </p>
 
@@ -221,7 +240,8 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                 } @else if (isAwaitingVerification()) {
                   Usa "Verificar estado real" arriba para evitar duplicados
                 } @else {
-                  Pagar ahora
+                  <app-icon name="credit-card" [size]="19" />
+                  <span>Pagar ahora</span>
                 }
               </button>
             </form>
