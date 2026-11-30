@@ -13,6 +13,36 @@ export interface HistoryItemDto {
   estatus: string;
   numAutorizacion?: string;
   fecha?: string;
+  motivoRechazo?: string;
+  codigoProveedor?: string;
+  localOnly?: boolean;
+}
+
+export interface RejectedAttemptInput {
+  numeroCuenta: string;
+  producto: string;
+  upc?: string;
+  monto: number;
+  motivo: string;
+  codigoProveedor?: string;
+}
+
+const LOCAL_REJECTED_PREFIX = 'gp_rejected_history_';
+const MAX_LOCAL_REJECTED = 50;
+
+export function isRejectedStatus(estatus?: string): boolean {
+  const s = (estatus ?? '').trim().toUpperCase();
+  return (
+    s.includes('RECHAZ') ||
+    s.includes('FALLID') ||
+    s.includes('ERROR') ||
+    s.includes('CANCEL') ||
+    s.includes('DENEG')
+  );
+}
+
+export function isSuccessStatus(estatus?: string): boolean {
+  return (estatus ?? '').trim().toUpperCase() === 'EXITOSA';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -29,6 +59,31 @@ export class HistoryService {
   readonly error = signal<string | null>(null);
   private activeAccount: string | null = null;
 
+  recordRejectedAttempt(input: RejectedAttemptInput): void {
+    const account = input.numeroCuenta.trim();
+    if (!account) return;
+
+    const entry: HistoryItemDto = {
+      folioTransaccion: -Date.now(),
+      upc: (input.upc ?? '').trim() || 'N/A',
+      producto: input.producto.trim() || 'Compra',
+      monto: Number.isFinite(input.monto) ? input.monto : 0,
+      estatus: 'RECHAZADA',
+      fecha: new Date().toISOString(),
+      motivoRechazo: input.motivo.trim() || 'Compra rechazada.',
+      codigoProveedor: input.codigoProveedor,
+      localOnly: true,
+    };
+
+    const existing = this.readLocalRejected(account);
+    const updated = [entry, ...existing].slice(0, MAX_LOCAL_REJECTED);
+    this.writeLocalRejected(account, updated);
+
+    if (this.activeAccount === account) {
+      this.items.update((prev) => [entry, ...prev]);
+    }
+  }
+
   async loadInitial(numeroCuenta: string): Promise<void> {
     if (this.loading()) return;
     this.loading.set(true);
@@ -36,13 +91,18 @@ export class HistoryService {
     this.activeAccount = numeroCuenta;
 
     try {
-      const data = await this.fetchPage(numeroCuenta, 0);
-      this.items.set(data);
+      const serverData = await this.fetchPage(numeroCuenta, 0);
+      const merged = this.mergeWithLocalRejected(numeroCuenta, serverData);
+      this.items.set(merged);
       this.currentPage.set(0);
-      this.hasMore.set(data.length >= this.pageSize);
+      this.hasMore.set(serverData.length >= this.pageSize);
     } catch (err) {
+      const localFallback = this.readLocalRejected(numeroCuenta);
+      if (localFallback.length > 0) {
+        this.items.set(localFallback);
+      }
       this.error.set(
-        err instanceof ApiError ? err.message : 'No se pudo cargar el historial de compras.'
+        err instanceof ApiError ? err.message : 'No se pudo cargar el historial de operaciones.'
       );
     } finally {
       this.loading.set(false);
@@ -58,7 +118,11 @@ export class HistoryService {
     const nextPage = this.currentPage() + 1;
     try {
       const data = await this.fetchPage(this.activeAccount, nextPage);
-      this.items.update((prev) => [...prev, ...data]);
+      this.items.update((prev) => {
+        const seen = new Set(prev.map((i) => i.folioTransaccion));
+        const fresh = data.filter((i) => !seen.has(i.folioTransaccion));
+        return [...prev, ...fresh];
+      });
       this.currentPage.set(nextPage);
       this.hasMore.set(data.length >= this.pageSize);
     } catch (err) {
@@ -76,11 +140,69 @@ export class HistoryService {
           numeroCuenta,
           limite: this.pageSize,
           pagina: page,
-          soloExitosas: true,
+          soloExitosas: false,
         }
       )
     );
-    return (res.data ?? []).filter((item) => item.estatus?.toUpperCase() === 'EXITOSA');
+    return res.data ?? [];
+  }
+
+  private mergeWithLocalRejected(
+    numeroCuenta: string,
+    serverItems: HistoryItemDto[]
+  ): HistoryItemDto[] {
+    const localItems = this.readLocalRejected(numeroCuenta);
+    if (localItems.length === 0) {
+      return serverItems;
+    }
+
+    const serverRejected = serverItems.filter((item) => isRejectedStatus(item.estatus));
+    const survivingLocal: HistoryItemDto[] = [];
+
+    for (const local of localItems) {
+      const localTime = local.fecha ? Date.parse(local.fecha) : NaN;
+      const matchedInServer = serverRejected.some((srv) => {
+        const sameProduct =
+          srv.producto.trim().toLowerCase() === local.producto.trim().toLowerCase();
+        const sameAmount = Math.abs(srv.monto - local.monto) < 0.01;
+        if (!sameProduct || !sameAmount) return false;
+        if (Number.isNaN(localTime) || !srv.fecha) return true;
+        const srvTime = Date.parse(srv.fecha);
+        return Number.isNaN(srvTime) || Math.abs(srvTime - localTime) <= 2 * 60 * 1000;
+      });
+      if (!matchedInServer) {
+        survivingLocal.push(local);
+      }
+    }
+
+    if (survivingLocal.length !== localItems.length) {
+      this.writeLocalRejected(numeroCuenta, survivingLocal);
+    }
+
+    return [...survivingLocal, ...serverItems].sort((a, b) => {
+      const ta = a.fecha ? Date.parse(a.fecha) : 0;
+      const tb = b.fecha ? Date.parse(b.fecha) : 0;
+      return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+    });
+  }
+
+  private readLocalRejected(numeroCuenta: string): HistoryItemDto[] {
+    try {
+      const raw = localStorage.getItem(`${LOCAL_REJECTED_PREFIX}${numeroCuenta}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as HistoryItemDto[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeLocalRejected(numeroCuenta: string, list: HistoryItemDto[]): void {
+    try {
+      localStorage.setItem(`${LOCAL_REJECTED_PREFIX}${numeroCuenta}`, JSON.stringify(list));
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 
   reset(): void {

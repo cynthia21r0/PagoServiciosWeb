@@ -1,19 +1,113 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../../core/models/api-error.model';
+import { AlertService } from '../../../core/services/alert.service';
 import { PostalCodeService } from '../../../core/services/postal-code.service';
 import {
   BackendValidators,
+  CURP_REGEX,
+  EMAIL_REGEX,
   ESTADOS_CIVILES_VALIDOS,
   ESTADOS_MEXICO,
+  HOUSE_NUMBER_REGEX,
+  INCOME_FORMAT_REGEX,
+  MOBILE_MX_REGEX,
+  MUNICIPALITY_REGEX,
+  OCCUPATION_REGEX,
+  PERSON_NAME_REGEX,
+  PHONE_10_REGEX,
+  POSTAL_CODE_5_REGEX,
+  RFC_REGEX,
   SEXOS_VALIDOS,
   evaluatePasswordChecklist,
+  isValidTitleCase,
+  toTitleCase,
 } from '../../../core/validators/backend.validators';
 import { AuthService } from '../auth.service';
 
 const MANUAL_COLONIA_OPTION = '__MANUAL__';
+
+interface ValidationRuleItem {
+  label: string;
+  met: boolean;
+}
+
+type RegisterControlName =
+  | 'nombre'
+  | 'apellidoPaterno'
+  | 'apellidoMaterno'
+  | 'fechaNacimiento'
+  | 'curp'
+  | 'rfc'
+  | 'sexo'
+  | 'estadoCivil'
+  | 'ocupacion'
+  | 'ingresoMensual'
+  | 'codigoPostal'
+  | 'pais'
+  | 'estado'
+  | 'ciudad'
+  | 'municipio'
+  | 'localidad'
+  | 'colonia'
+  | 'calle'
+  | 'numeroExterior'
+  | 'numeroInterior'
+  | 'correo'
+  | 'telefono'
+  | 'password'
+  | 'confirmPassword';
+
+const FIELD_LABELS: Record<RegisterControlName, string> = {
+  nombre: 'Nombre(s)',
+  apellidoPaterno: 'Apellido paterno',
+  apellidoMaterno: 'Apellido materno',
+  fechaNacimiento: 'Fecha de nacimiento',
+  curp: 'CURP',
+  rfc: 'RFC',
+  sexo: 'Sexo',
+  estadoCivil: 'Estado civil',
+  ocupacion: 'Ocupación',
+  ingresoMensual: 'Ingreso mensual',
+  codigoPostal: 'Código postal',
+  pais: 'País',
+  estado: 'Estado',
+  ciudad: 'Ciudad',
+  municipio: 'Municipio / Alcaldía',
+  localidad: 'Localidad',
+  colonia: 'Colonia',
+  calle: 'Calle',
+  numeroExterior: 'Número exterior',
+  numeroInterior: 'Número interior',
+  correo: 'Correo electrónico',
+  telefono: 'Teléfono móvil',
+  password: 'Contraseña',
+  confirmPassword: 'Confirmar contraseña',
+};
+
+const REQUIRED_SUMMARY_ORDER: readonly RegisterControlName[] = [
+  'nombre',
+  'apellidoPaterno',
+  'apellidoMaterno',
+  'fechaNacimiento',
+  'curp',
+  'rfc',
+  'ocupacion',
+  'ingresoMensual',
+  'codigoPostal',
+  'estado',
+  'municipio',
+  'colonia',
+  'calle',
+  'numeroExterior',
+  'correo',
+  'telefono',
+  'password',
+  'confirmPassword',
+];
 
 function computeMaxAdultBirthDate(): string {
   const now = new Date();
@@ -29,464 +123,791 @@ function computeMaxAdultBirthDate(): string {
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
-    <div class="page-container" style="max-width:780px;">
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-          <div>
-            <h1 style="margin:0;font-size:1.35rem;">Crear cuenta en GestoPago Bank</h1>
-            <p style="margin:4px 0 0;color:var(--text-secondary);font-size:0.84rem;">
-              Todos los campos marcados con * son obligatorios y se validan en tiempo real.
-            </p>
+    <div class="min-h-screen bg-[#f7f6fa] text-zinc-900">
+      <header class="border-b border-zinc-200 bg-white">
+        <div class="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5 sm:px-6">
+          <div class="flex items-center gap-2.5">
+            <span
+              class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-800 text-sm font-bold text-white"
+            >
+              G
+            </span>
+            <div class="leading-tight">
+              <div class="text-sm font-bold tracking-tight text-zinc-900">GestoPago Bank</div>
+              <div class="text-xs text-zinc-500">Apertura de cuenta digital</div>
+            </div>
           </div>
-          <a routerLink="/login" class="btn btn-outline" style="padding:8px 14px;">Ya tengo cuenta</a>
+          <a
+            routerLink="/login"
+            class="rounded-lg border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-violet-800 transition hover:border-violet-300 hover:bg-violet-50 hover:no-underline"
+          >
+            Ya tengo cuenta
+          </a>
+        </div>
+      </header>
+
+      <main class="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+        <div class="mb-6">
+          <h1 class="text-2xl font-bold tracking-tight text-zinc-900">Crear cuenta</h1>
+          <p class="mt-1 text-sm text-zinc-600">
+            Completa tus datos tal como aparecen en tu identificación oficial. El botón de registro
+            se habilitará cuando todos los campos cumplan sus validaciones.
+          </p>
         </div>
 
         @if (errorMessage(); as err) {
-          <div class="alert alert-error">{{ err }}</div>
+          <div
+            class="mb-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          >
+            {{ err }}
+          </div>
         }
         @if (successMessage(); as ok) {
-          <div class="alert alert-success">{{ ok }}</div>
+          <div
+            class="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          >
+            {{ ok }}
+          </div>
         }
 
-        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-          <h3 style="color:var(--primary-light);margin:14px 0 12px;font-size:1rem;">1. Datos personales</h3>
-          <div class="grid-2">
-            <div class="form-group">
-              <label for="reg-nombre">Primer nombre *</label>
-              <input
-                id="reg-nombre"
-                class="form-control"
-                maxlength="50"
-                formControlName="nombre"
-                placeholder="Ej. Ana"
-                [class.is-invalid]="showErr('nombre')"
-                [class.is-valid]="showValid('nombre')"
-              />
-              @if (showErr('nombre')) { <span class="field-error">{{ errOf('nombre') }}</span> }
+        <form
+          [formGroup]="form"
+          (ngSubmit)="submit()"
+          novalidate
+          class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white shadow-xs"
+        >
+          <!-- 1. Datos personales -->
+          <section class="p-5 sm:p-7">
+            <div class="mb-5 flex items-baseline justify-between gap-2">
+              <div>
+                <h2 class="text-base font-semibold text-zinc-900">1. Datos personales</h2>
+                <p class="text-xs text-zinc-500">
+                  Los nombres se formatean en Title Case y no aceptan números.
+                </p>
+              </div>
+              <span class="text-xs font-medium text-violet-700">Obligatorio *</span>
             </div>
 
-            <div class="form-group">
-              <label for="reg-segundo">Segundo nombre (opcional)</label>
-              <input
-                id="reg-segundo"
-                class="form-control"
-                maxlength="50"
-                formControlName="segundoNombre"
-                placeholder="Ej. María"
-                [class.is-invalid]="showErr('segundoNombre')"
-                [class.is-valid]="showValidOptional('segundoNombre')"
-              />
-              @if (showErr('segundoNombre')) { <span class="field-error">{{ errOf('segundoNombre') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-paterno">Apellido paterno *</label>
-              <input
-                id="reg-paterno"
-                class="form-control"
-                maxlength="50"
-                formControlName="apellidoPaterno"
-                placeholder="Ej. García"
-                [class.is-invalid]="showErr('apellidoPaterno')"
-                [class.is-valid]="showValid('apellidoPaterno')"
-              />
-              @if (showErr('apellidoPaterno')) { <span class="field-error">{{ errOf('apellidoPaterno') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-materno">Apellido materno *</label>
-              <input
-                id="reg-materno"
-                class="form-control"
-                maxlength="50"
-                formControlName="apellidoMaterno"
-                placeholder="Ej. López"
-                [class.is-invalid]="showErr('apellidoMaterno')"
-                [class.is-valid]="showValid('apellidoMaterno')"
-              />
-              @if (showErr('apellidoMaterno')) { <span class="field-error">{{ errOf('apellidoMaterno') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-fecha">Fecha de nacimiento * (mayor de 18)</label>
-              <input
-                id="reg-fecha"
-                type="date"
-                class="form-control"
-                [max]="maxBirthDate"
-                min="1915-01-01"
-                formControlName="fechaNacimiento"
-                [class.is-invalid]="showErr('fechaNacimiento')"
-                [class.is-valid]="showValid('fechaNacimiento')"
-              />
-              @if (showErr('fechaNacimiento')) { <span class="field-error">{{ errOf('fechaNacimiento') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-sexo">Sexo *</label>
-              <select
-                id="reg-sexo"
-                class="form-control"
-                formControlName="sexo"
-                [class.is-invalid]="showErr('sexo')"
-                [class.is-valid]="showValid('sexo')"
-              >
-                <option value="MASCULINO">Masculino</option>
-                <option value="FEMENINO">Femenino</option>
-              </select>
-              @if (showErr('sexo')) { <span class="field-error">{{ errOf('sexo') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-curp">CURP (18 caracteres) *</label>
-              <input
-                id="reg-curp"
-                class="form-control mono"
-                maxlength="18"
-                formControlName="curp"
-                placeholder="ABCD990101HDFRRL01"
-                (input)="onUppercaseAlnum('curp', 18, $event)"
-                [class.is-invalid]="showErr('curp')"
-                [class.is-valid]="showValid('curp')"
-              />
-              <span class="field-hint">{{ form.controls.curp.value.length }}/18 caracteres (formato RENAPO)</span>
-              @if (showErr('curp')) { <span class="field-error">{{ errOf('curp') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-rfc">RFC (12 o 13 caracteres) *</label>
-              <input
-                id="reg-rfc"
-                class="form-control mono"
-                maxlength="13"
-                formControlName="rfc"
-                placeholder="ABCD990101XX1"
-                (input)="onUppercaseRfc($event)"
-                [class.is-invalid]="showErr('rfc')"
-                [class.is-valid]="showValid('rfc')"
-              />
-              <span class="field-hint">{{ form.controls.rfc.value.length }}/13 caracteres (formato SAT)</span>
-              @if (showErr('rfc')) { <span class="field-error">{{ errOf('rfc') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-civil">Estado civil *</label>
-              <select
-                id="reg-civil"
-                class="form-control"
-                formControlName="estadoCivil"
-                [class.is-invalid]="showErr('estadoCivil')"
-                [class.is-valid]="showValid('estadoCivil')"
-              >
-                <option value="SOLTERO">Soltero(a)</option>
-                <option value="CASADO">Casado(a)</option>
-                <option value="DIVORCIADO">Divorciado(a)</option>
-                <option value="VIUDO">Viudo(a)</option>
-                <option value="UNION_LIBRE">Unión libre</option>
-              </select>
-              @if (showErr('estadoCivil')) { <span class="field-error">{{ errOf('estadoCivil') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-ocupacion">Ocupación *</label>
-              <input
-                id="reg-ocupacion"
-                class="form-control"
-                maxlength="60"
-                formControlName="ocupacion"
-                placeholder="Ej. Empleado, Ingeniero, Estudiante"
-                [class.is-invalid]="showErr('ocupacion')"
-                [class.is-valid]="showValid('ocupacion')"
-              />
-              @if (showErr('ocupacion')) { <span class="field-error">{{ errOf('ocupacion') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-ingreso">Ingreso mensual (MXN) *</label>
-              <input
-                id="reg-ingreso"
-                type="text"
-                inputmode="decimal"
-                class="form-control"
-                formControlName="ingresoMensual"
-                placeholder="15000.00"
-                [class.is-invalid]="showErr('ingresoMensual')"
-                [class.is-valid]="showValid('ingresoMensual')"
-              />
-              @if (showErr('ingresoMensual')) { <span class="field-error">{{ errOf('ingresoMensual') }}</span> }
-            </div>
-          </div>
-
-          <h3 style="color:var(--primary-light);margin:14px 0 12px;font-size:1rem;">
-            2. Domicilio (validación automática con API de Código Postal)
-          </h3>
-
-          <div class="grid-2">
-            <div class="form-group">
-              <label for="reg-cp">Código postal (5 dígitos) *</label>
-              <div class="input-row">
+            <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <label for="reg-nombre" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Nombre(s) *
+                </label>
                 <input
-                  id="reg-cp"
+                  id="reg-nombre"
+                  type="text"
+                  maxlength="50"
+                  autocomplete="given-name"
+                  formControlName="nombre"
+                  placeholder="Ej. Ana María"
+                  (focus)="focusedField.set('nombre')"
+                  (input)="onLettersOnlyTitleCase('nombre', 50, $event)"
+                  (blur)="onTitleCaseBlur('nombre')"
+                  [class]="inputClass('nombre')"
+                />
+                @if (shouldShowRules('nombre')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('nombre'); track rule.label) {
+                      <li [class]="ruleClass('nombre', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-paterno" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Apellido paterno *
+                </label>
+                <input
+                  id="reg-paterno"
+                  type="text"
+                  maxlength="50"
+                  autocomplete="family-name"
+                  formControlName="apellidoPaterno"
+                  placeholder="Ej. García"
+                  (focus)="focusedField.set('apellidoPaterno')"
+                  (input)="onLettersOnlyTitleCase('apellidoPaterno', 50, $event)"
+                  (blur)="onTitleCaseBlur('apellidoPaterno')"
+                  [class]="inputClass('apellidoPaterno')"
+                />
+                @if (shouldShowRules('apellidoPaterno')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('apellidoPaterno'); track rule.label) {
+                      <li [class]="ruleClass('apellidoPaterno', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-materno" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Apellido materno *
+                </label>
+                <input
+                  id="reg-materno"
+                  type="text"
+                  maxlength="50"
+                  formControlName="apellidoMaterno"
+                  placeholder="Ej. López"
+                  (focus)="focusedField.set('apellidoMaterno')"
+                  (input)="onLettersOnlyTitleCase('apellidoMaterno', 50, $event)"
+                  (blur)="onTitleCaseBlur('apellidoMaterno')"
+                  [class]="inputClass('apellidoMaterno')"
+                />
+                @if (shouldShowRules('apellidoMaterno')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('apellidoMaterno'); track rule.label) {
+                      <li [class]="ruleClass('apellidoMaterno', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-fecha" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Fecha de nacimiento *
+                </label>
+                <input
+                  id="reg-fecha"
+                  type="date"
+                  [max]="maxBirthDate"
+                  min="1915-01-01"
+                  formControlName="fechaNacimiento"
+                  (focus)="focusedField.set('fechaNacimiento')"
+                  [class]="inputClass('fechaNacimiento')"
+                />
+                @if (shouldShowRules('fechaNacimiento')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('fechaNacimiento'); track rule.label) {
+                      <li [class]="ruleClass('fechaNacimiento', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-sexo" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Sexo *
+                </label>
+                <select
+                  id="reg-sexo"
+                  formControlName="sexo"
+                  (focus)="focusedField.set('sexo')"
+                  [class]="inputClass('sexo')"
+                >
+                  <option value="MASCULINO">Masculino</option>
+                  <option value="FEMENINO">Femenino</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="reg-curp" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  CURP *
+                </label>
+                <input
+                  id="reg-curp"
+                  type="text"
+                  maxlength="18"
+                  formControlName="curp"
+                  placeholder="ABCD990101HDFRRL01"
+                  (focus)="focusedField.set('curp')"
+                  (input)="onUppercaseAlnum('curp', 18, $event)"
+                  (blur)="onTrimBlur('curp')"
+                  [class]="inputClass('curp') + ' font-mono uppercase'"
+                />
+                @if (shouldShowRules('curp')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('curp'); track rule.label) {
+                      <li [class]="ruleClass('curp', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-rfc" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  RFC *
+                </label>
+                <input
+                  id="reg-rfc"
+                  type="text"
+                  maxlength="13"
+                  formControlName="rfc"
+                  placeholder="ABCD990101XX1"
+                  (focus)="focusedField.set('rfc')"
+                  (input)="onUppercaseRfc($event)"
+                  (blur)="onTrimBlur('rfc')"
+                  [class]="inputClass('rfc') + ' font-mono uppercase'"
+                />
+                @if (shouldShowRules('rfc')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('rfc'); track rule.label) {
+                      <li [class]="ruleClass('rfc', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-civil" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Estado civil *
+                </label>
+                <select
+                  id="reg-civil"
+                  formControlName="estadoCivil"
+                  (focus)="focusedField.set('estadoCivil')"
+                  [class]="inputClass('estadoCivil')"
+                >
+                  <option value="SOLTERO">Soltero(a)</option>
+                  <option value="CASADO">Casado(a)</option>
+                  <option value="DIVORCIADO">Divorciado(a)</option>
+                  <option value="VIUDO">Viudo(a)</option>
+                  <option value="UNION_LIBRE">Unión libre</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="reg-ocupacion" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Ocupación *
+                </label>
+                <input
+                  id="reg-ocupacion"
+                  type="text"
+                  maxlength="60"
+                  formControlName="ocupacion"
+                  placeholder="Ej. Ingeniero Civil"
+                  (focus)="focusedField.set('ocupacion')"
+                  (input)="onOccupationInput($event)"
+                  (blur)="onTitleCaseBlur('ocupacion')"
+                  [class]="inputClass('ocupacion')"
+                />
+                @if (shouldShowRules('ocupacion')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('ocupacion'); track rule.label) {
+                      <li [class]="ruleClass('ocupacion', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-ingreso" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Ingreso mensual (MXN) *
+                </label>
+                <input
+                  id="reg-ingreso"
+                  type="text"
+                  inputmode="decimal"
+                  maxlength="13"
+                  formControlName="ingresoMensual"
+                  placeholder="Ej. 15000.00"
+                  (focus)="focusedField.set('ingresoMensual')"
+                  (input)="onDecimalAmountInput($event)"
+                  (blur)="onTrimBlur('ingresoMensual')"
+                  [class]="inputClass('ingresoMensual') + ' font-mono'"
+                />
+                @if (shouldShowRules('ingresoMensual')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('ingresoMensual'); track rule.label) {
+                      <li [class]="ruleClass('ingresoMensual', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Domicilio -->
+          <section class="p-5 sm:p-7">
+            <div class="mb-5">
+              <h2 class="text-base font-semibold text-zinc-900">2. Domicilio</h2>
+              <p class="text-xs text-zinc-500">
+                Al escribir tu código postal de 5 dígitos se consultará Postalia para rellenar país,
+                estado, ciudad, municipio, localidad y colonias.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div>
+                <label for="reg-cp" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Código postal *
+                </label>
+                <div class="flex gap-2">
+                  <input
+                    id="reg-cp"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="5"
+                    autocomplete="postal-code"
+                    formControlName="codigoPostal"
+                    placeholder="Ej. 06600"
+                    (focus)="focusedField.set('codigoPostal')"
+                    (input)="onCodigoPostalInput($event)"
+                    (change)="onCodigoPostalInput($event)"
+                    (blur)="onTrimBlur('codigoPostal')"
+                    [class]="inputClass('codigoPostal') + ' font-mono'"
+                  />
+                  <button
+                    type="button"
+                    class="shrink-0 rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-45"
+                    [disabled]="cpLoading() || form.controls.codigoPostal.value.length !== 5"
+                    (click)="buscarCodigoPostal(true)"
+                  >
+                    @if (cpLoading()) {
+                      Buscando...
+                    } @else {
+                      Buscar CP
+                    }
+                  </button>
+                </div>
+
+                @if (cpLoading()) {
+                  <p class="mt-1.5 text-xs text-violet-700">Consultando código postal en Postalia...</p>
+                } @else if (cpStatusMessage(); as cpMsg) {
+                  <p
+                    class="mt-1.5 text-xs font-medium"
+                    [class.text-emerald-700]="cpVerified()"
+                    [class.text-zinc-600]="!cpVerified()"
+                  >
+                    {{ cpMsg }}
+                  </p>
+                }
+
+                @if (shouldShowRules('codigoPostal')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('codigoPostal'); track rule.label) {
+                      <li [class]="ruleClass('codigoPostal', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-pais" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  País
+                </label>
+                <input
+                  id="reg-pais"
+                  type="text"
+                  maxlength="60"
+                  formControlName="pais"
+                  placeholder="Se autocompleta con el CP"
+                  (focus)="focusedField.set('pais')"
+                  (input)="onLettersOnlyTitleCase('pais', 60, $event)"
+                  (blur)="onTitleCaseBlur('pais')"
+                  [class]="inputClass('pais', true)"
+                />
+              </div>
+
+              <div>
+                <label for="reg-estado" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Estado *
+                </label>
+                <select
+                  id="reg-estado"
+                  formControlName="estado"
+                  (focus)="focusedField.set('estado')"
+                  [class]="inputClass('estado')"
+                >
+                  @for (e of estados; track e) {
+                    <option [value]="e">{{ formatEstadoLabel(e) }}</option>
+                  }
+                </select>
+              </div>
+
+              <div>
+                <label for="reg-ciudad" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Ciudad
+                </label>
+                <input
+                  id="reg-ciudad"
+                  type="text"
+                  maxlength="100"
+                  formControlName="ciudad"
+                  placeholder="Se autocompleta con el CP"
+                  (focus)="focusedField.set('ciudad')"
+                  (input)="onMunicipalityTextInput('ciudad', $event)"
+                  (blur)="onTitleCaseBlur('ciudad')"
+                  [class]="inputClass('ciudad', true)"
+                />
+              </div>
+
+              <div>
+                <label for="reg-municipio" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Municipio / Alcaldía *
+                </label>
+                <input
+                  id="reg-municipio"
+                  type="text"
+                  maxlength="100"
+                  formControlName="municipio"
+                  placeholder="Se autocompleta con el CP"
+                  (focus)="focusedField.set('municipio')"
+                  (input)="onMunicipalityTextInput('municipio', $event)"
+                  (blur)="onTitleCaseBlur('municipio')"
+                  [class]="inputClass('municipio')"
+                />
+                @if (shouldShowRules('municipio')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('municipio'); track rule.label) {
+                      <li [class]="ruleClass('municipio', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-localidad" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Localidad
+                </label>
+                <input
+                  id="reg-localidad"
+                  type="text"
+                  maxlength="100"
+                  formControlName="localidad"
+                  placeholder="Se autocompleta con el CP"
+                  (focus)="focusedField.set('localidad')"
+                  (input)="onAddressTitleCaseInput('localidad', $event)"
+                  (blur)="onTitleCaseBlur('localidad')"
+                  [class]="inputClass('localidad', true)"
+                />
+              </div>
+
+              <div>
+                <label for="reg-colonia" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Colonia *
+                </label>
+                @if (coloniasDisponibles().length > 0 && !usarColoniaManual()) {
+                  <select
+                    id="reg-colonia"
+                    [value]="form.controls.colonia.value"
+                    (focus)="focusedField.set('colonia')"
+                    (change)="onColoniaSelectChange($event)"
+                    (blur)="form.controls.colonia.markAsTouched()"
+                    [class]="inputClass('colonia')"
+                  >
+                    <option value="">Selecciona una colonia...</option>
+                    @for (col of coloniasDisponibles(); track col) {
+                      <option [value]="col">{{ col }}</option>
+                    }
+                    <option [value]="manualColoniaValue">Otra colonia (escribir manualmente)</option>
+                  </select>
+                } @else {
+                  <div class="flex gap-2">
+                    <input
+                      id="reg-colonia"
+                      type="text"
+                      maxlength="100"
+                      formControlName="colonia"
+                      placeholder="Ej. Juárez"
+                      (focus)="focusedField.set('colonia')"
+                      (input)="onAddressTitleCaseInput('colonia', $event)"
+                      (blur)="onTitleCaseBlur('colonia')"
+                      [class]="inputClass('colonia')"
+                    />
+                    @if (coloniasDisponibles().length > 0) {
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-violet-800 hover:bg-violet-50"
+                        (click)="volverAListaColonias()"
+                      >
+                        Ver lista
+                      </button>
+                    }
+                  </div>
+                }
+                @if (shouldShowRules('colonia')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('colonia'); track rule.label) {
+                      <li [class]="ruleClass('colonia', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-calle" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Calle *
+                </label>
+                <input
+                  id="reg-calle"
+                  type="text"
+                  maxlength="100"
+                  autocomplete="street-address"
+                  formControlName="calle"
+                  placeholder="Ej. Av. Paseo De La Reforma"
+                  (focus)="focusedField.set('calle')"
+                  (input)="onAddressTitleCaseInput('calle', $event)"
+                  (blur)="onTitleCaseBlur('calle')"
+                  [class]="inputClass('calle')"
+                />
+                @if (shouldShowRules('calle')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('calle'); track rule.label) {
+                      <li [class]="ruleClass('calle', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-num-ext" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Número exterior *
+                </label>
+                <input
+                  id="reg-num-ext"
                   type="text"
                   inputmode="numeric"
-                  class="form-control mono"
-                  maxlength="5"
-                  formControlName="codigoPostal"
-                  placeholder="Ej. 06600"
-                  (input)="onCodigoPostalInput($event)"
-                  [class.is-invalid]="showErr('codigoPostal')"
-                  [class.is-valid]="showValid('codigoPostal') && cpVerified()"
+                  maxlength="20"
+                  formControlName="numeroExterior"
+                  placeholder="Ej. 222"
+                  (focus)="focusedField.set('numeroExterior')"
+                  (input)="onDigitsOnly('numeroExterior', 20, $event)"
+                  (blur)="onTrimBlur('numeroExterior')"
+                  [class]="inputClass('numeroExterior') + ' font-mono'"
                 />
-                <button
-                  type="button"
-                  class="btn btn-outline"
-                  style="white-space:nowrap;padding:10px 14px;"
-                  [disabled]="cpLoading() || form.controls.codigoPostal.value.length !== 5"
-                  (click)="buscarCodigoPostal(true)"
-                >
-                  @if (cpLoading()) {
-                    <span class="spinner"></span>
-                  } @else {
-                    Buscar CP
-                  }
-                </button>
-              </div>
-              @if (cpLoading()) {
-                <span class="field-hint">Consultando código postal en SEPOMEX...</span>
-              } @else if (showErr('codigoPostal')) {
-                <span class="field-error">{{ errOf('codigoPostal') }}</span>
-              } @else if (cpStatusMessage(); as cpMsg) {
-                <span [class]="cpVerified() ? 'field-success' : 'field-hint'">{{ cpMsg }}</span>
-              } @else {
-                <span class="field-hint">Al escribir los 5 dígitos se autocompletan estado, municipio y colonias.</span>
-              }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-estado">Estado *</label>
-              <select
-                id="reg-estado"
-                class="form-control"
-                formControlName="estado"
-                [class.is-invalid]="showErr('estado')"
-                [class.is-valid]="showValid('estado')"
-              >
-                @for (e of estados; track e) {
-                  <option [value]="e">{{ e.replaceAll('_', ' ') }}</option>
+                @if (shouldShowRules('numeroExterior')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('numeroExterior'); track rule.label) {
+                      <li [class]="ruleClass('numeroExterior', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
                 }
-              </select>
-              @if (showErr('estado')) { <span class="field-error">{{ errOf('estado') }}</span> }
-            </div>
+              </div>
 
-            <div class="form-group">
-              <label for="reg-municipio">Municipio / Alcaldía *</label>
-              <input
-                id="reg-municipio"
-                class="form-control"
-                maxlength="100"
-                formControlName="municipio"
-                placeholder="Se autocompleta con el CP"
-                [class.is-invalid]="showErr('municipio')"
-                [class.is-valid]="showValid('municipio')"
-              />
-              @if (showErr('municipio')) { <span class="field-error">{{ errOf('municipio') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-colonia">Colonia *</label>
-              @if (coloniasDisponibles().length > 0 && !usarColoniaManual()) {
-                <select
-                  id="reg-colonia"
-                  class="form-control"
-                  [value]="form.controls.colonia.value"
-                  (change)="onColoniaSelectChange($event)"
-                  (blur)="form.controls.colonia.markAsTouched()"
-                  [class.is-invalid]="showErr('colonia')"
-                  [class.is-valid]="showValid('colonia')"
-                >
-                  <option value="">Selecciona una colonia...</option>
-                  @for (col of coloniasDisponibles(); track col) {
-                    <option [value]="col">{{ col }}</option>
-                  }
-                  <option [value]="manualColoniaValue">Otra colonia (capturar manualmente)</option>
-                </select>
-              } @else {
-                <div class="input-row">
-                  <input
-                    id="reg-colonia"
-                    class="form-control"
-                    maxlength="100"
-                    formControlName="colonia"
-                    placeholder="Nombre de la colonia"
-                    [class.is-invalid]="showErr('colonia')"
-                    [class.is-valid]="showValid('colonia')"
-                  />
-                  @if (coloniasDisponibles().length > 0) {
-                    <button
-                      type="button"
-                      class="btn btn-outline"
-                      style="white-space:nowrap;padding:10px 12px;font-size:0.8rem;"
-                      (click)="volverAListaColonias()"
-                    >
-                      Ver lista
-                    </button>
-                  }
-                </div>
-              }
-              @if (showErr('colonia')) { <span class="field-error">{{ errOf('colonia') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-calle">Calle *</label>
-              <input
-                id="reg-calle"
-                class="form-control"
-                maxlength="100"
-                formControlName="calle"
-                placeholder="Ej. Av. Paseo de la Reforma"
-                [class.is-invalid]="showErr('calle')"
-                [class.is-valid]="showValid('calle')"
-              />
-              @if (showErr('calle')) { <span class="field-error">{{ errOf('calle') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-num-ext">Número exterior *</label>
-              <input
-                id="reg-num-ext"
-                class="form-control"
-                maxlength="20"
-                formControlName="numeroExterior"
-                placeholder="Ej. 222 o S/N"
-                [class.is-invalid]="showErr('numeroExterior')"
-                [class.is-valid]="showValid('numeroExterior')"
-              />
-              @if (showErr('numeroExterior')) { <span class="field-error">{{ errOf('numeroExterior') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-num-int">Número interior (opcional)</label>
-              <input
-                id="reg-num-int"
-                class="form-control"
-                maxlength="20"
-                formControlName="numeroInterior"
-                placeholder="Ej. Depto 4B"
-                [class.is-invalid]="showErr('numeroInterior')"
-                [class.is-valid]="showValidOptional('numeroInterior')"
-              />
-              @if (showErr('numeroInterior')) { <span class="field-error">{{ errOf('numeroInterior') }}</span> }
-            </div>
-          </div>
-
-          <h3 style="color:var(--primary-light);margin:14px 0 12px;font-size:1rem;">3. Contacto y contraseña</h3>
-          <div class="grid-2">
-            <div class="form-group">
-              <label for="reg-correo">Correo electrónico *</label>
-              <input
-                id="reg-correo"
-                type="email"
-                class="form-control"
-                maxlength="100"
-                formControlName="correo"
-                placeholder="usuario@correo.com"
-                (blur)="verificarDisponibilidadCorreo()"
-                (input)="onCorreoInput()"
-                [class.is-invalid]="showErr('correo')"
-                [class.is-valid]="showValid('correo') && emailAvailable() !== false"
-              />
-              @if (checkingEmail()) {
-                <span class="field-hint">Verificando disponibilidad del correo...</span>
-              } @else if (showErr('correo')) {
-                <span class="field-error">{{ errOf('correo') }}</span>
-              } @else if (emailAvailable() === true) {
-                <span class="field-success">✓ Correo electrónico disponible</span>
-              }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-tel">Teléfono móvil (10 dígitos) *</label>
-              <input
-                id="reg-tel"
-                type="text"
-                inputmode="numeric"
-                class="form-control mono"
-                maxlength="10"
-                formControlName="telefono"
-                placeholder="5512345678"
-                (input)="onDigitsOnly('telefono', 10, $event)"
-                [class.is-invalid]="showErr('telefono')"
-                [class.is-valid]="showValid('telefono')"
-              />
-              <span class="field-hint">
-                {{ form.controls.telefono.value.length }}/10 dígitos. Los últimos 4 serán tu NIP inicial.
-              </span>
-              @if (showErr('telefono')) { <span class="field-error">{{ errOf('telefono') }}</span> }
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="form-group">
-              <label for="reg-pass">Contraseña (8 a 12 caracteres) *</label>
-              <div class="input-row">
+              <div>
+                <label for="reg-num-int" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Número interior (opcional)
+                </label>
                 <input
-                  id="reg-pass"
+                  id="reg-num-int"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="20"
+                  formControlName="numeroInterior"
+                  placeholder="Ej. 4"
+                  (focus)="focusedField.set('numeroInterior')"
+                  (input)="onDigitsOnly('numeroInterior', 20, $event)"
+                  (blur)="onTrimBlur('numeroInterior')"
+                  [class]="inputClass('numeroInterior', true) + ' font-mono'"
+                />
+                @if (shouldShowRules('numeroInterior') && form.controls.numeroInterior.value.length > 0) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('numeroInterior'); track rule.label) {
+                      <li [class]="ruleClass('numeroInterior', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Contacto y contraseña -->
+          <section class="p-5 sm:p-7">
+            <div class="mb-5">
+              <h2 class="text-base font-semibold text-zinc-900">3. Contacto y seguridad</h2>
+              <p class="text-xs text-zinc-500">
+                Los últimos 4 dígitos de tu teléfono serán tu NIP transaccional inicial.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div>
+                <label for="reg-correo" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Correo electrónico *
+                </label>
+                <input
+                  id="reg-correo"
+                  type="email"
+                  maxlength="100"
+                  autocomplete="email"
+                  formControlName="correo"
+                  placeholder="usuario@correo.com"
+                  (focus)="focusedField.set('correo')"
+                  (input)="onCorreoInput($event)"
+                  (blur)="verificarDisponibilidadCorreo()"
+                  [class]="inputClass('correo')"
+                />
+                @if (checkingEmail()) {
+                  <p class="mt-1.5 text-xs text-violet-700">Verificando disponibilidad...</p>
+                }
+                @if (shouldShowRules('correo')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('correo'); track rule.label) {
+                      <li [class]="ruleClass('correo', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-tel" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Teléfono móvil (10 dígitos) *
+                </label>
+                <input
+                  id="reg-tel"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="10"
+                  autocomplete="tel-national"
+                  formControlName="telefono"
+                  placeholder="5512345678"
+                  (focus)="focusedField.set('telefono')"
+                  (input)="onDigitsOnly('telefono', 10, $event)"
+                  (blur)="onTrimBlur('telefono')"
+                  [class]="inputClass('telefono') + ' font-mono'"
+                />
+                @if (shouldShowRules('telefono')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('telefono'); track rule.label) {
+                      <li [class]="ruleClass('telefono', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div>
+                <label for="reg-pass" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Contraseña *
+                </label>
+                <div class="flex gap-2">
+                  <input
+                    id="reg-pass"
+                    [type]="showPassword() ? 'text' : 'password'"
+                    maxlength="12"
+                    autocomplete="new-password"
+                    formControlName="password"
+                    placeholder="Ej. Segur@2026"
+                    (focus)="focusedField.set('password')"
+                    (input)="onPasswordInput($event)"
+                    [class]="inputClass('password')"
+                  />
+                  <button
+                    type="button"
+                    class="shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                    (click)="showPassword.set(!showPassword())"
+                  >
+                    {{ showPassword() ? 'Ocultar' : 'Ver' }}
+                  </button>
+                </div>
+                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                  @for (rule of fieldRules('password'); track rule.label) {
+                    <li [class]="ruleClass('password', rule.met)">
+                      <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                      <span>{{ rule.label }}</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+
+              <div>
+                <label for="reg-pass-confirm" class="mb-1 block text-sm font-semibold text-zinc-800">
+                  Confirmar contraseña *
+                </label>
+                <input
+                  id="reg-pass-confirm"
                   [type]="showPassword() ? 'text' : 'password'"
                   maxlength="12"
-                  class="form-control"
-                  formControlName="password"
-                  placeholder="Ej. Segur@2026"
-                  (input)="passwordValue.set(form.controls.password.value)"
-                  [class.is-invalid]="showErr('password')"
-                  [class.is-valid]="showValid('password')"
+                  autocomplete="new-password"
+                  formControlName="confirmPassword"
+                  placeholder="Repite tu contraseña"
+                  (focus)="focusedField.set('confirmPassword')"
+                  (input)="onConfirmPasswordInput($event)"
+                  [class]="inputClass('confirmPassword')"
                 />
-                <button
-                  type="button"
-                  class="btn btn-outline"
-                  style="padding:10px 12px;font-size:0.8rem;"
-                  (click)="showPassword.set(!showPassword())"
-                >
-                  {{ showPassword() ? 'Ocultar' : 'Ver' }}
-                </button>
+                @if (shouldShowRules('confirmPassword')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('confirmPassword'); track rule.label) {
+                      <li [class]="ruleClass('confirmPassword', rule.met)">
+                        <span aria-hidden="true">{{ rule.met ? '•' : '×' }}</span>
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
               </div>
-              <div class="password-checklist">
-                <span class="check-pill" [class.ok]="checklist().lengthOk">8-12 caracteres</span>
-                <span class="check-pill" [class.ok]="checklist().hasUpper">Mayúscula</span>
-                <span class="check-pill" [class.ok]="checklist().hasLower">Minúscula</span>
-                <span class="check-pill" [class.ok]="checklist().hasDigit">Número</span>
-                <span class="check-pill" [class.ok]="checklist().hasSpecial">Símbolo (&#64;#$%^&amp;+=!._-*)</span>
-                <span class="check-pill" [class.ok]="checklist().noSpaces">Sin espacios</span>
+            </div>
+          </section>
+
+          <!-- Resumen de faltantes y botón -->
+          <section class="bg-zinc-50/70 p-5 sm:p-7">
+            @if (pendingFields().length > 0) {
+              <div
+                class="mb-4 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-3 text-xs text-zinc-700"
+              >
+                <div class="font-semibold text-violet-900">
+                  Faltan {{ pendingFields().length }}
+                  {{ pendingFields().length === 1 ? 'campo por completar o corregir' : 'campos por completar o corregir' }}:
+                </div>
+                <p class="mt-1 leading-relaxed text-zinc-600">
+                  {{ pendingFields().join(', ') }}
+                </p>
               </div>
-              @if (showErr('password')) { <span class="field-error">{{ errOf('password') }}</span> }
-            </div>
-
-            <div class="form-group">
-              <label for="reg-pass-confirm">Confirmar contraseña *</label>
-              <input
-                id="reg-pass-confirm"
-                [type]="showPassword() ? 'text' : 'password'"
-                maxlength="12"
-                class="form-control"
-                formControlName="confirmPassword"
-                placeholder="Repite tu contraseña"
-                [class.is-invalid]="showErr('confirmPassword')"
-                [class.is-valid]="showValid('confirmPassword')"
-              />
-              @if (showErr('confirmPassword')) {
-                <span class="field-error">{{ errOf('confirmPassword') }}</span>
-              }
-            </div>
-          </div>
-
-          <button type="submit" class="btn btn-primary btn-block" [disabled]="loading() || cpLoading()">
-            @if (loading()) {
-              <span class="spinner"></span> Registrando...
-            } @else {
-              Registrarme y crear cuenta bancaria
             }
-          </button>
+
+            <button
+              type="submit"
+              class="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500"
+              [disabled]="!canSubmit()"
+            >
+              @if (loading()) {
+                <span class="spinner"></span>
+                <span>Creando cuenta...</span>
+              } @else {
+                Crear cuenta
+              }
+            </button>
+          </section>
         </form>
-      </div>
+      </main>
     </div>
   `,
 })
@@ -494,7 +915,9 @@ export class RegisterComponent {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly postalCodeService = inject(PostalCodeService);
+  private readonly alert = inject(AlertService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly estados = ESTADOS_MEXICO;
   readonly maxBirthDate = computeMaxAdultBirthDate();
@@ -504,7 +927,7 @@ export class RegisterComponent {
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
   readonly showPassword = signal(false);
-  readonly passwordValue = signal('');
+  readonly focusedField = signal<RegisterControlName | null>(null);
 
   readonly cpLoading = signal(false);
   readonly cpVerified = signal(false);
@@ -517,12 +940,9 @@ export class RegisterComponent {
   readonly emailAvailable = signal<boolean | null>(null);
   private lastCheckedEmail = '';
 
-  readonly checklist = computed(() => evaluatePasswordChecklist(this.passwordValue()));
-
   readonly form = this.fb.nonNullable.group(
     {
-      nombre: ['', [BackendValidators.personName('El primer nombre', true)]],
-      segundoNombre: ['', [BackendValidators.personName('El segundo nombre', false)]],
+      nombre: ['', [BackendValidators.personName('El nombre', true)]],
       apellidoPaterno: ['', [BackendValidators.personName('El apellido paterno', true)]],
       apellidoMaterno: ['', [BackendValidators.personName('El apellido materno', true)]],
       fechaNacimiento: ['', [BackendValidators.adultBirthDate()]],
@@ -533,14 +953,17 @@ export class RegisterComponent {
         'SOLTERO',
         [BackendValidators.allowedValues(ESTADOS_CIVILES_VALIDOS, 'El estado civil')],
       ],
-      ocupacion: ['Empleado', [BackendValidators.occupation()]],
-      ingresoMensual: ['15000.00', [BackendValidators.monthlyIncome()]],
+      ocupacion: ['', [BackendValidators.occupation()]],
+      ingresoMensual: ['', [BackendValidators.monthlyIncome()]],
       codigoPostal: ['', [BackendValidators.postalCode()]],
+      pais: [''],
       estado: [
         'CIUDAD_DE_MEXICO',
         [BackendValidators.allowedValues(ESTADOS_MEXICO, 'El estado')],
       ],
+      ciudad: [''],
       municipio: ['', [BackendValidators.municipality()]],
+      localidad: [''],
       colonia: ['', [BackendValidators.colony()]],
       calle: ['', [BackendValidators.street()]],
       numeroExterior: ['', [BackendValidators.exteriorNumber()]],
@@ -561,54 +984,386 @@ export class RegisterComponent {
     }
   );
 
-  showErr(name: keyof typeof this.form.controls): boolean {
-    const c = this.form.controls[name];
-    return c.invalid && (c.dirty || c.touched);
+  private readonly formTick = signal(0);
+
+  readonly pendingFields = computed(() => {
+    this.formTick();
+    const missing: string[] = [];
+    for (const key of REQUIRED_SUMMARY_ORDER) {
+      if (this.form.controls[key].invalid) {
+        missing.push(FIELD_LABELS[key]);
+      }
+    }
+    if (this.form.controls.numeroInterior.invalid) {
+      missing.push(FIELD_LABELS.numeroInterior);
+    }
+    return missing;
+  });
+
+  readonly canSubmit = computed(() => {
+    this.formTick();
+    return (
+      this.form.valid &&
+      !this.loading() &&
+      !this.cpLoading() &&
+      !this.checkingEmail() &&
+      this.emailAvailable() !== false
+    );
+  });
+
+  constructor() {
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.formTick.update((n) => n + 1));
+
+    this.form.statusChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.formTick.update((n) => n + 1));
   }
 
-  showValid(name: keyof typeof this.form.controls): boolean {
-    const c = this.form.controls[name];
-    return c.valid && (c.dirty || c.touched) && String(c.value ?? '').trim().length > 0;
+  formatEstadoLabel(code: string): string {
+    return toTitleCase(code.replaceAll('_', ' '));
   }
 
-  showValidOptional(name: keyof typeof this.form.controls): boolean {
+  inputClass(name: RegisterControlName, optional = false): string {
+    const base =
+      'w-full rounded-lg border bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 outline-none transition focus:ring-2';
     const c = this.form.controls[name];
-    return c.valid && (c.dirty || c.touched) && String(c.value ?? '').trim().length > 0;
+    const hasVal = String(c.value ?? '').trim().length > 0;
+
+    if (c.invalid && (c.dirty || c.touched)) {
+      return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15`;
+    }
+    if (c.valid && (c.dirty || c.touched) && hasVal) {
+      if (name === 'correo' && this.emailAvailable() === false) {
+        return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15`;
+      }
+      return `${base} border-emerald-500 focus:border-violet-700 focus:ring-violet-700/15`;
+    }
+    if (optional && hasVal && c.valid) {
+      return `${base} border-zinc-300 focus:border-violet-700 focus:ring-violet-700/15`;
+    }
+    return `${base} border-zinc-300 focus:border-violet-700 focus:ring-violet-700/15`;
   }
 
-  errOf(name: keyof typeof this.form.controls): string | null {
-    return BackendValidators.firstErrorMessage(this.form.controls[name]);
+  shouldShowRules(name: RegisterControlName): boolean {
+    const c = this.form.controls[name];
+    return this.focusedField() === name || c.dirty || c.touched;
+  }
+
+  ruleClass(name: RegisterControlName, met: boolean): string {
+    if (met) {
+      return 'flex items-center gap-1.5 text-emerald-700';
+    }
+    const c = this.form.controls[name];
+    if (c.dirty || c.touched) {
+      return 'flex items-center gap-1.5 text-rose-700';
+    }
+    return 'flex items-center gap-1.5 text-zinc-500';
+  }
+
+  fieldRules(name: RegisterControlName): ValidationRuleItem[] {
+    this.formTick();
+    const ctrl = this.form.controls[name];
+    const raw = String(ctrl.value ?? '');
+    const v = raw.trim();
+
+    switch (name) {
+      case 'nombre':
+      case 'apellidoPaterno':
+      case 'apellidoMaterno':
+        return [
+          { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 50 },
+          {
+            label: 'Solo letras y espacios (sin números)',
+            met: v.length > 0 && !/\d/.test(v) && PERSON_NAME_REGEX.test(v),
+          },
+          { label: 'Formato Title Case (Ej. Ana María)', met: isValidTitleCase(v) },
+        ];
+
+      case 'fechaNacimiento':
+        return [
+          { label: 'Fecha válida seleccionada', met: /^\d{4}-\d{2}-\d{2}$/.test(v) && !ctrl.hasError('invalidDate') && !ctrl.hasError('future') },
+          { label: 'Mayor de 18 años', met: v.length > 0 && !ctrl.hasError('underage') && !ctrl.hasError('tooOld') && ctrl.valid },
+        ];
+
+      case 'curp':
+        return [
+          { label: `Exactamente 18 caracteres (${v.length}/18)`, met: v.length === 18 },
+          { label: 'Formato oficial RENAPO', met: CURP_REGEX.test(v.toUpperCase()) },
+        ];
+
+      case 'rfc':
+        return [
+          { label: `12 o 13 caracteres (${v.length}/13)`, met: v.length === 12 || v.length === 13 },
+          { label: 'Formato oficial SAT', met: RFC_REGEX.test(v.toUpperCase()) },
+        ];
+
+      case 'ocupacion':
+        return [
+          { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 60 },
+          {
+            label: 'Solo letras y espacios (sin números)',
+            met: v.length > 0 && !/\d/.test(v) && OCCUPATION_REGEX.test(v),
+          },
+          { label: 'Formato Title Case (Ej. Ingeniero Civil)', met: isValidTitleCase(v) },
+        ];
+
+      case 'ingresoMensual': {
+        const num = Number(v);
+        return [
+          {
+            label: 'Solo números y hasta 2 decimales (sin letras)',
+            met: v.length > 0 && !/[a-zA-Z]/.test(v) && INCOME_FORMAT_REGEX.test(v),
+          },
+          {
+            label: 'Monto mayor a $0.00',
+            met: v.length > 0 && !Number.isNaN(num) && num >= 0.01 && num <= 99999999.99,
+          },
+        ];
+      }
+
+      case 'codigoPostal': {
+        const cpNum = Number(v);
+        const rules: ValidationRuleItem[] = [
+          {
+            label: `5 dígitos numéricos sin letras (${v.length}/5)`,
+            met: POSTAL_CODE_5_REGEX.test(v) && cpNum >= 1000 && cpNum <= 99999,
+          },
+        ];
+        if (ctrl.hasError('cpNotFound')) {
+          rules.push({
+            label: String(ctrl.errors?.['cpNotFound'] ?? 'Código postal no encontrado en Postalia'),
+            met: false,
+          });
+        } else if (this.cpVerified()) {
+          rules.push({ label: 'Verificado con Postalia', met: true });
+        }
+        return rules;
+      }
+
+      case 'municipio':
+        return [
+          { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 100 },
+          {
+            label: 'Solo letras y espacios (sin números)',
+            met: v.length > 0 && !/\d/.test(v) && MUNICIPALITY_REGEX.test(v),
+          },
+          { label: 'Formato Title Case', met: isValidTitleCase(v) },
+        ];
+
+      case 'colonia':
+        return [
+          { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 100 },
+          {
+            label: 'Formato Title Case',
+            met: v.length > 0 && (!/[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]/.test(v) || isValidTitleCase(v)),
+          },
+        ];
+
+      case 'calle':
+        return [
+          { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 100 },
+          {
+            label: 'Formato Title Case (Ej. Av. Reforma)',
+            met: v.length > 0 && (!/[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]/.test(v) || isValidTitleCase(v)),
+          },
+        ];
+
+      case 'numeroExterior':
+        return [
+          { label: 'Obligatorio', met: v.length > 0 },
+          {
+            label: 'Solo dígitos numéricos (sin letras)',
+            met: v.length > 0 && HOUSE_NUMBER_REGEX.test(v),
+          },
+        ];
+
+      case 'numeroInterior':
+        return [
+          {
+            label: 'Solo dígitos numéricos (sin letras)',
+            met: v.length === 0 || HOUSE_NUMBER_REGEX.test(v),
+          },
+        ];
+
+      case 'correo': {
+        const rules: ValidationRuleItem[] = [
+          { label: 'Formato de correo válido', met: EMAIL_REGEX.test(v) && v.length <= 100 },
+          { label: 'Sin espacios', met: v.length > 0 && !/\s/.test(raw) },
+        ];
+        if (this.emailAvailable() === true) {
+          rules.push({ label: 'Correo disponible', met: true });
+        } else if (this.emailAvailable() === false || ctrl.hasError('emailTaken')) {
+          rules.push({
+            label: String(ctrl.errors?.['emailTaken'] ?? 'El correo ya está registrado'),
+            met: false,
+          });
+        }
+        return rules;
+      }
+
+      case 'telefono':
+        return [
+          { label: `Exactamente 10 dígitos sin letras (${v.length}/10)`, met: PHONE_10_REGEX.test(v) },
+          { label: 'No inicia con 0', met: MOBILE_MX_REGEX.test(v) },
+        ];
+
+      case 'password': {
+        const c = evaluatePasswordChecklist(raw);
+        return [
+          { label: '8 a 12 caracteres', met: c.lengthOk },
+          { label: 'Una mayúscula', met: c.hasUpper },
+          { label: 'Una minúscula', met: c.hasLower },
+          { label: 'Un número', met: c.hasDigit },
+          { label: 'Un símbolo (@#$%^&+=!._-*)', met: c.hasSpecial },
+          { label: 'Sin espacios', met: c.noSpaces },
+        ];
+      }
+
+      case 'confirmPassword': {
+        const passVal = this.form.controls.password.value;
+        return [
+          { label: 'Confirma tu contraseña', met: raw.length > 0 },
+          { label: 'Coincide con la contraseña', met: raw.length > 0 && raw === passVal },
+        ];
+      }
+
+      default:
+        return [];
+    }
+  }
+
+  onLettersOnlyTitleCase(
+    controlName: 'nombre' | 'apellidoPaterno' | 'apellidoMaterno' | 'pais',
+    maxLen: number,
+    event: Event
+  ): void {
+    const input = event.target as HTMLInputElement;
+    const stripped = input.value
+      .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ\s]/g, '')
+      .slice(0, maxLen);
+    const formatted = toTitleCase(stripped, false);
+    this.applySanitizedValue(input, controlName, formatted);
+  }
+
+  onOccupationInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const stripped = input.value
+      .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,/\-\s]/g, '')
+      .slice(0, 60);
+    const formatted = toTitleCase(stripped, false);
+    this.applySanitizedValue(input, 'ocupacion', formatted);
+  }
+
+  onMunicipalityTextInput(controlName: 'municipio' | 'ciudad', event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const stripped = input.value
+      .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,'\-\s]/g, '')
+      .slice(0, 100);
+    const formatted = toTitleCase(stripped, false);
+    this.applySanitizedValue(input, controlName, formatted);
+  }
+
+  onAddressTitleCaseInput(
+    controlName: 'calle' | 'colonia' | 'localidad',
+    event: Event
+  ): void {
+    const input = event.target as HTMLInputElement;
+    const stripped = input.value
+      .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,#/\-\s()]/g, '')
+      .slice(0, 100);
+    const formatted = toTitleCase(stripped, false);
+    this.applySanitizedValue(input, controlName, formatted);
+  }
+
+  onTitleCaseBlur(
+    controlName:
+      | 'nombre'
+      | 'apellidoPaterno'
+      | 'apellidoMaterno'
+      | 'ocupacion'
+      | 'pais'
+      | 'ciudad'
+      | 'municipio'
+      | 'localidad'
+      | 'colonia'
+      | 'calle'
+  ): void {
+    const ctrl = this.form.controls[controlName];
+    const formatted = toTitleCase(String(ctrl.value ?? ''), true);
+    if (formatted !== ctrl.value) {
+      ctrl.setValue(formatted);
+    }
+    ctrl.markAsTouched();
+    if (this.focusedField() === controlName) {
+      this.focusedField.set(null);
+    }
+  }
+
+  onTrimBlur(
+    controlName:
+      | 'curp'
+      | 'rfc'
+      | 'ingresoMensual'
+      | 'codigoPostal'
+      | 'numeroExterior'
+      | 'numeroInterior'
+      | 'telefono'
+  ): void {
+    const ctrl = this.form.controls[controlName];
+    const trimmed = String(ctrl.value ?? '').trim();
+    if (trimmed !== ctrl.value) {
+      ctrl.setValue(trimmed);
+    }
+    ctrl.markAsTouched();
+    if (this.focusedField() === controlName) {
+      this.focusedField.set(null);
+    }
   }
 
   onDigitsOnly(
-    controlName: 'telefono' | 'codigoPostal',
+    controlName: 'telefono' | 'codigoPostal' | 'numeroExterior' | 'numeroInterior',
     maxLen: number,
     event: Event
   ): void {
     const input = event.target as HTMLInputElement;
     const clean = input.value.replace(/\D/g, '').slice(0, maxLen);
-    if (clean !== input.value) {
-      input.value = clean;
-    }
-    this.form.controls[controlName].setValue(clean);
+    this.applySanitizedValue(input, controlName, clean);
+  }
+
+  onDecimalAmountInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const cleaned = input.value.replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    const intPart = (parts[0] ?? '').slice(0, 10);
+    const decPart = parts.length > 1 ? `.${parts.slice(1).join('').slice(0, 2)}` : '';
+    const finalVal = `${intPart}${decPart}`;
+    this.applySanitizedValue(input, 'ingresoMensual', finalVal);
   }
 
   onUppercaseAlnum(controlName: 'curp', maxLen: number, event: Event): void {
     const input = event.target as HTMLInputElement;
     const clean = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, maxLen);
-    if (clean !== input.value) {
-      input.value = clean;
-    }
-    this.form.controls[controlName].setValue(clean);
+    this.applySanitizedValue(input, controlName, clean);
   }
 
   onUppercaseRfc(event: Event): void {
     const input = event.target as HTMLInputElement;
     const clean = input.value.toUpperCase().replace(/[^A-ZÑ&0-9]/g, '').slice(0, 13);
-    if (clean !== input.value) {
-      input.value = clean;
-    }
-    this.form.controls.rfc.setValue(clean);
+    this.applySanitizedValue(input, 'rfc', clean);
+  }
+
+  onPasswordInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const clean = input.value.replace(/\s+/g, '').slice(0, 12);
+    this.applySanitizedValue(input, 'password', clean);
+  }
+
+  onConfirmPasswordInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const clean = input.value.replace(/\s+/g, '').slice(0, 12);
+    this.applySanitizedValue(input, 'confirmPassword', clean);
   }
 
   onCodigoPostalInput(event: Event): void {
@@ -621,6 +1376,9 @@ export class RegisterComponent {
       this.lastLookedUpCp = '';
       this.coloniasDisponibles.set([]);
       this.usarColoniaManual.set(false);
+      this.form.controls.pais.setValue('');
+      this.form.controls.ciudad.setValue('');
+      this.form.controls.localidad.setValue('');
       return;
     }
 
@@ -658,19 +1416,34 @@ export class RegisterComponent {
       this.cpVerified.set(true);
       this.clearControlCustomError('codigoPostal', 'cpNotFound');
 
+      this.form.controls.pais.setValue(data.pais);
+      this.form.controls.pais.markAsDirty();
+      this.form.controls.pais.markAsTouched();
+
       this.form.controls.estado.setValue(data.estado);
       this.form.controls.estado.markAsDirty();
+      this.form.controls.estado.markAsTouched();
+
+      this.form.controls.ciudad.setValue(data.ciudad);
+      this.form.controls.ciudad.markAsDirty();
+      this.form.controls.ciudad.markAsTouched();
 
       if (data.municipio) {
         this.form.controls.municipio.setValue(data.municipio);
         this.form.controls.municipio.markAsDirty();
+        this.form.controls.municipio.markAsTouched();
       }
+
+      this.form.controls.localidad.setValue(data.localidad);
+      this.form.controls.localidad.markAsDirty();
+      this.form.controls.localidad.markAsTouched();
 
       this.coloniasDisponibles.set(data.colonias);
       if (data.colonias.length > 0) {
         this.usarColoniaManual.set(false);
         this.form.controls.colonia.setValue(data.colonias[0]);
         this.form.controls.colonia.markAsDirty();
+        this.form.controls.colonia.markAsTouched();
       } else {
         this.usarColoniaManual.set(true);
       }
@@ -679,22 +1452,27 @@ export class RegisterComponent {
         data.colonias.length === 1
           ? '1 colonia encontrada'
           : `${data.colonias.length} colonias encontradas`;
-      this.cpStatusMessage.set(
-        `✓ CP verificado vía ${data.fuente}: ${data.municipio ? data.municipio + ', ' : ''}${data.estadoNombre} (${countLabel})`
-      );
+      const summary = `CP verificado con ${data.fuente}: ${data.ciudad ? data.ciudad + ', ' : ''}${data.estadoNombre}, ${data.pais} (${countLabel})`;
+      this.cpStatusMessage.set(summary);
+      void this.alert.toast('success', summary);
       return;
     }
 
     if (result.status === 'not_found') {
       this.coloniasDisponibles.set([]);
       this.usarColoniaManual.set(false);
+      this.form.controls.pais.setValue('');
+      this.form.controls.ciudad.setValue('');
+      this.form.controls.localidad.setValue('');
       cpCtrl.setErrors({ ...(cpCtrl.errors ?? {}), cpNotFound: result.message });
+      void this.alert.warning('Código postal no encontrado', result.message);
       return;
     }
 
     this.coloniasDisponibles.set([]);
     this.usarColoniaManual.set(true);
     this.cpStatusMessage.set(result.message);
+    void this.alert.error('Error al consultar código postal', result.message);
   }
 
   onColoniaSelectChange(event: Event): void {
@@ -708,41 +1486,63 @@ export class RegisterComponent {
     this.form.controls.colonia.setValue(val);
     this.form.controls.colonia.markAsDirty();
     this.form.controls.colonia.markAsTouched();
+    if (val) {
+      this.form.controls.localidad.setValue(val);
+      this.form.controls.localidad.markAsDirty();
+      this.form.controls.localidad.markAsTouched();
+    }
   }
 
   volverAListaColonias(): void {
     const list = this.coloniasDisponibles();
     this.usarColoniaManual.set(false);
-    this.form.controls.colonia.setValue(list[0] ?? '');
+    const first = list[0] ?? '';
+    this.form.controls.colonia.setValue(first);
     this.form.controls.colonia.markAsDirty();
+    if (first) {
+      this.form.controls.localidad.setValue(first);
+      this.form.controls.localidad.markAsDirty();
+    }
   }
 
-  onCorreoInput(): void {
+  onCorreoInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const clean = input.value.replace(/\s+/g, '');
+    this.applySanitizedValue(input, 'correo', clean);
     this.emailAvailable.set(null);
     this.clearControlCustomError('correo', 'emailTaken');
   }
 
   async verificarDisponibilidadCorreo(): Promise<void> {
     const ctrl = this.form.controls.correo;
+    const trimmed = ctrl.value.trim().toLowerCase();
+    if (trimmed !== ctrl.value) {
+      ctrl.setValue(trimmed);
+    }
     ctrl.markAsTouched();
-    const email = ctrl.value.trim().toLowerCase();
-    if (!email || ctrl.invalid || email === this.lastCheckedEmail) {
+    if (this.focusedField() === 'correo') {
+      this.focusedField.set(null);
+    }
+
+    if (!trimmed || ctrl.invalid || trimmed === this.lastCheckedEmail) {
       return;
     }
 
     this.checkingEmail.set(true);
-    this.lastCheckedEmail = email;
+    this.lastCheckedEmail = trimmed;
     try {
-      const res = await this.authService.checkEmailAvailable(email);
-      if (this.form.controls.correo.value.trim().toLowerCase() !== email) {
+      const res = await this.authService.checkEmailAvailable(trimmed);
+      if (this.form.controls.correo.value.trim().toLowerCase() !== trimmed) {
         return;
       }
       this.emailAvailable.set(res.disponible);
       if (!res.disponible) {
+        const msg = res.mensaje || 'El correo electrónico ya está registrado';
         ctrl.setErrors({
           ...(ctrl.errors ?? {}),
-          emailTaken: res.mensaje || 'El correo electrónico ya está registrado',
+          emailTaken: msg,
         });
+        void this.alert.warning('Correo no disponible', msg);
       }
     } catch {
       this.emailAvailable.set(null);
@@ -754,6 +1554,7 @@ export class RegisterComponent {
   async submit(): Promise<void> {
     this.errorMessage.set(null);
     this.successMessage.set(null);
+    this.normalizeAllFieldsBeforeSubmit();
     this.form.markAllAsTouched();
 
     const cp = this.form.controls.codigoPostal.value.trim();
@@ -765,11 +1566,7 @@ export class RegisterComponent {
       await this.buscarCodigoPostal(true);
     }
 
-    if (this.form.invalid || this.loading() || this.cpLoading()) {
-      const invalidCount = Object.values(this.form.controls).filter((c) => c.invalid).length;
-      this.errorMessage.set(
-        `Por favor corrige ${invalidCount === 1 ? 'el campo marcado' : `los ${invalidCount} campos marcados`} antes de continuar.`
-      );
+    if (!this.canSubmit()) {
       return;
     }
 
@@ -778,45 +1575,120 @@ export class RegisterComponent {
     try {
       const v = this.form.getRawValue();
       const res = await this.authService.register({
-        nombre: v.nombre.trim(),
-        segundoNombre: v.segundoNombre.trim() || undefined,
-        apellidoPaterno: v.apellidoPaterno.trim(),
-        apellidoMaterno: v.apellidoMaterno.trim(),
-        fechaNacimiento: v.fechaNacimiento,
+        nombre: toTitleCase(v.nombre, true),
+        apellidoPaterno: toTitleCase(v.apellidoPaterno, true),
+        apellidoMaterno: toTitleCase(v.apellidoMaterno, true),
+        fechaNacimiento: v.fechaNacimiento.trim(),
         curp: v.curp.trim().toUpperCase(),
         rfc: v.rfc.trim().toUpperCase(),
         correo: v.correo.trim().toLowerCase(),
         telefono: v.telefono.trim(),
         sexo: v.sexo,
         estadoCivil: v.estadoCivil,
-        ocupacion: v.ocupacion.trim(),
-        ingresoMensual: Number(v.ingresoMensual),
-        calle: v.calle.trim(),
+        ocupacion: toTitleCase(v.ocupacion, true),
+        ingresoMensual: Number(v.ingresoMensual.trim()),
+        calle: toTitleCase(v.calle, true),
         numeroExterior: v.numeroExterior.trim(),
         numeroInterior: v.numeroInterior.trim() || undefined,
-        colonia: v.colonia.trim(),
-        municipio: v.municipio.trim(),
+        colonia: toTitleCase(v.colonia, true),
+        municipio: toTitleCase(v.municipio, true),
         estado: v.estado,
-        codigoPostal: Number(v.codigoPostal),
+        codigoPostal: Number(v.codigoPostal.trim()),
         password: v.password,
       });
-      this.successMessage.set(
-        `${res.mensaje}. Cuenta: ${res.numeroCuenta}. Redirigiendo a login...`
-      );
-      setTimeout(() => void this.router.navigate(['/login']), 1800);
+      const okMsg = `${res.mensaje}. Tu número de cuenta es ${res.numeroCuenta}.`;
+      this.successMessage.set(okMsg);
+      await this.alert.success('¡Cuenta creada!', okMsg);
+      await this.router.navigate(['/login']);
     } catch (err) {
+      let msg: string;
       if (err instanceof ApiError && err.fieldErrors) {
         this.applyBackendFieldErrors(err.fieldErrors);
         const details = Object.values(err.fieldErrors).join(', ');
-        this.errorMessage.set(`${err.message} (${details})`);
+        msg = `${err.message} (${details})`;
       } else {
-        this.errorMessage.set(
-          err instanceof ApiError ? err.message : 'No fue posible completar el registro.'
-        );
+        msg = err instanceof ApiError ? err.message : 'No fue posible completar el registro.';
       }
+      this.errorMessage.set(msg);
+      await this.alert.error('No se pudo crear la cuenta', msg);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private normalizeAllFieldsBeforeSubmit(): void {
+    const titleFields: readonly (
+      | 'nombre'
+      | 'apellidoPaterno'
+      | 'apellidoMaterno'
+      | 'ocupacion'
+      | 'pais'
+      | 'ciudad'
+      | 'municipio'
+      | 'localidad'
+      | 'colonia'
+      | 'calle'
+    )[] = [
+      'nombre',
+      'apellidoPaterno',
+      'apellidoMaterno',
+      'ocupacion',
+      'pais',
+      'ciudad',
+      'municipio',
+      'localidad',
+      'colonia',
+      'calle',
+    ];
+    for (const key of titleFields) {
+      const val = toTitleCase(this.form.controls[key].value, true);
+      if (val !== this.form.controls[key].value) {
+        this.form.controls[key].setValue(val);
+      }
+    }
+
+    const trimFields: readonly (
+      | 'curp'
+      | 'rfc'
+      | 'ingresoMensual'
+      | 'codigoPostal'
+      | 'numeroExterior'
+      | 'numeroInterior'
+      | 'correo'
+      | 'telefono'
+    )[] = [
+      'curp',
+      'rfc',
+      'ingresoMensual',
+      'codigoPostal',
+      'numeroExterior',
+      'numeroInterior',
+      'correo',
+      'telefono',
+    ];
+    for (const key of trimFields) {
+      const val = this.form.controls[key].value.trim();
+      if (val !== this.form.controls[key].value) {
+        this.form.controls[key].setValue(val);
+      }
+    }
+  }
+
+  private applySanitizedValue(
+    input: HTMLInputElement,
+    controlName: RegisterControlName,
+    nextValue: string
+  ): void {
+    const start = input.selectionStart;
+    if (nextValue !== input.value) {
+      const diff = input.value.length - nextValue.length;
+      input.value = nextValue;
+      if (start !== null) {
+        const nextPos = Math.max(0, start - diff);
+        input.setSelectionRange(nextPos, nextPos);
+      }
+    }
+    this.form.controls[controlName].setValue(nextValue);
   }
 
   private applyBackendFieldErrors(fieldErrors: Record<string, string>): void {
@@ -830,7 +1702,7 @@ export class RegisterComponent {
   }
 
   private clearControlCustomError(
-    name: keyof typeof this.form.controls,
+    name: RegisterControlName,
     errorKey: string
   ): void {
     const ctrl = this.form.controls[name];

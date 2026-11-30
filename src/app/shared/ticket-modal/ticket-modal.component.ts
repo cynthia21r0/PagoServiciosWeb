@@ -22,11 +22,20 @@ import { TicketResponseDto } from '../../features/purchases/purchase.service';
           <hr style="border:0;border-top:1px solid var(--border-dark);margin:12px 0;" />
           <dl style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0;font-size:0.88rem;">
             <dt style="color:var(--text-secondary);">Folio</dt>
-            <dd style="margin:0;text-align:right;font-weight:700;">#{{ t.folio }}</dd>
+            <dd style="margin:0;text-align:right;font-weight:700;">
+              {{ t.folio > 0 ? '#' + t.folio : 'Sin folio asignado' }}
+            </dd>
 
             <dt style="color:var(--text-secondary);">Estatus</dt>
             <dd style="margin:0;text-align:right;">
-              <span class="badge badge-success">{{ t.estatus }}</span>
+              <span
+                class="badge"
+                [class.badge-success]="t.estatus.toUpperCase() === 'EXITOSA'"
+                [class.badge-danger]="t.estatus.toUpperCase().includes('RECHAZ') || t.estatus.toUpperCase().includes('FALLID') || t.estatus.toUpperCase().includes('ERROR') || t.estatus.toUpperCase().includes('CANCEL')"
+                [class.badge-warning]="t.estatus.toUpperCase() !== 'EXITOSA' && !t.estatus.toUpperCase().includes('RECHAZ') && !t.estatus.toUpperCase().includes('FALLID') && !t.estatus.toUpperCase().includes('ERROR') && !t.estatus.toUpperCase().includes('CANCEL')"
+              >
+                {{ t.estatus.replaceAll('_', ' ') }}
+              </span>
             </dd>
 
             <dt style="color:var(--text-secondary);">Producto</dt>

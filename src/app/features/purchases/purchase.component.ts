@@ -3,6 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../core/models/api-error.model';
+import { AlertService } from '../../core/services/alert.service';
 import { BackendValidators } from '../../core/validators/backend.validators';
 import { TicketModalComponent } from '../../shared/ticket-modal/ticket-modal.component';
 import { AccountService } from '../accounts/account.service';
@@ -113,8 +114,13 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
         @if (purchaseService.outcome()?.kind !== 'success') {
           <div class="card">
             @if (accountService.selectedAccount(); as acc) {
-              <div style="display:flex;justify-content:space-between;background:var(--surface-dark);padding:12px 14px;border-radius:10px;margin-bottom:16px;font-size:0.88rem;">
-                <span>Cuenta cargo: <strong class="mono">{{ acc.numeroCuenta }}</strong></span>
+              <div style="display:flex;justify-content:space-between;background:var(--surface-dark);padding:12px 14px;border-radius:10px;margin-bottom:16px;font-size:0.88rem;flex-wrap:wrap;gap:8px;">
+                <span>
+                  Cuenta cargo: <strong class="mono">{{ acc.numeroCuenta }}</strong>
+                  <span class="badge" style="margin-left:6px;" [class.badge-success]="acc.estatus === 'ACTIVA'" [class.badge-danger]="acc.estatus !== 'ACTIVA'">
+                    {{ acc.estatus }}
+                  </span>
+                </span>
                 <strong style="color:var(--primary-light);">{{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}</strong>
               </div>
             }
@@ -125,30 +131,77 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
 
             <form [formGroup]="form" (ngSubmit)="abrirConfirmacion()" novalidate>
               <div class="form-group">
-                <label>{{ isReference(p) || isOpenAmount(p) ? 'Número de referencia o cuenta de servicio' : 'Teléfono móvil (10 dígitos)' }}</label>
-                <input class="form-control" formControlName="telefonoOreferencia" />
+                <label for="pur-ref">
+                  {{ isReference(p) || isOpenAmount(p) ? 'Número de referencia o cuenta de servicio *' : 'Teléfono móvil (10 dígitos) *' }}
+                </label>
+                <input
+                  id="pur-ref"
+                  type="text"
+                  [attr.inputmode]="isReference(p) || isOpenAmount(p) ? 'text' : 'numeric'"
+                  [attr.maxlength]="isReference(p) || isOpenAmount(p) ? 30 : 10"
+                  class="form-control mono"
+                  formControlName="telefonoOreferencia"
+                  [placeholder]="isReference(p) || isOpenAmount(p) ? 'Ej. 1234567890AB' : '5512345678'"
+                  (input)="onReferenceInput(p, $event)"
+                  [class.is-invalid]="showErr('telefonoOreferencia')"
+                  [class.is-valid]="showValid('telefonoOreferencia')"
+                />
+                <span class="field-hint">
+                  @if (isReference(p) || isOpenAmount(p)) {
+                    {{ form.controls.telefonoOreferencia.value.length }}/30 caracteres alfanuméricos (mínimo 4).
+                  } @else {
+                    {{ form.controls.telefonoOreferencia.value.length }}/10 dígitos numéricos.
+                  }
+                </span>
                 @if (showErr('telefonoOreferencia')) {
                   <span class="field-error">{{ errOf('telefonoOreferencia') }}</span>
                 }
               </div>
 
               <div class="form-group">
-                <label>{{ isOpenAmount(p) ? 'Monto a pagar (MXN)' : 'Precio fijo del producto (MXN)' }}</label>
+                <label for="pur-monto">{{ isOpenAmount(p) ? 'Monto a pagar (MXN) *' : 'Precio fijo del producto (MXN)' }}</label>
                 <input
-                  type="number"
-                  step="0.01"
-                  class="form-control"
+                  id="pur-monto"
+                  type="text"
+                  inputmode="decimal"
+                  class="form-control mono"
                   formControlName="monto"
                   [readonly]="!isOpenAmount(p)"
+                  placeholder="Ej. 150.00"
+                  (input)="onAmountInput($event)"
+                  [class.is-invalid]="showErr('monto')"
+                  [class.is-valid]="isOpenAmount(p) && showValid('monto')"
                 />
+                @if (isOpenAmount(p)) {
+                  <span class="field-hint">Rango permitido: $1.00 a $10,000.00 MXN (máximo 2 decimales).</span>
+                }
                 @if (showErr('monto')) {
                   <span class="field-error">{{ errOf('monto') }}</span>
                 }
               </div>
 
               <div class="form-group">
-                <label>NIP transaccional o contraseña de autorización</label>
-                <input type="password" class="form-control" formControlName="passwordOPin" maxlength="72" />
+                <label for="pur-secret">NIP transaccional o contraseña de autorización *</label>
+                <div class="input-row">
+                  <input
+                    id="pur-secret"
+                    [type]="showSecret() ? 'text' : 'password'"
+                    class="form-control"
+                    formControlName="passwordOPin"
+                    maxlength="72"
+                    placeholder="NIP de 4 dígitos o contraseña"
+                    [class.is-invalid]="showErr('passwordOPin')"
+                    [class.is-valid]="showValid('passwordOPin')"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    style="padding:10px 12px;font-size:0.8rem;"
+                    (click)="showSecret.set(!showSecret())"
+                  >
+                    {{ showSecret() ? 'Ocultar' : 'Ver' }}
+                  </button>
+                </div>
                 @if (showErr('passwordOPin')) {
                   <span class="field-error">{{ errOf('passwordOPin') }}</span>
                 }
@@ -215,19 +268,21 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
 export class PurchaseComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  private readonly alert = inject(AlertService);
   readonly purchaseService = inject(PurchaseService);
   readonly accountService = inject(AccountService);
   private readonly historyService = inject(HistoryService);
 
   readonly product = signal<CatalogProduct | null>(null);
   readonly showConfirmModal = signal(false);
+  readonly showSecret = signal(false);
   readonly balanceError = signal<string | null>(null);
   readonly activeTicket = signal<TicketResponseDto | null>(null);
 
   readonly form = this.fb.nonNullable.group({
     telefonoOreferencia: ['', [Validators.required]],
     monto: [''],
-    passwordOPin: ['', [Validators.required, Validators.maxLength(72)]],
+    passwordOPin: ['', [BackendValidators.purchaseAuthSecret()]],
   });
 
   ngOnInit(): void {
@@ -244,7 +299,9 @@ export class PurchaseComponent implements OnInit {
         BackendValidators.targetReferenceOrPhone(ref, open),
       ]);
       if (open) {
-        this.form.controls.monto.setValidators([BackendValidators.openAmount()]);
+        this.form.controls.monto.setValidators([
+          BackendValidators.openAmount(() => this.accountService.selectedAccount()?.saldo ?? null),
+        ]);
       } else {
         const fixed = getFixedPrice(prod);
         this.form.controls.monto.setValue(fixed ? fixed.toFixed(2) : '');
@@ -253,6 +310,29 @@ export class PurchaseComponent implements OnInit {
       this.form.controls.telefonoOreferencia.updateValueAndValidity();
       this.form.controls.monto.updateValueAndValidity();
     }
+  }
+
+  onReferenceInput(prod: CatalogProduct, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const isRefOrOpen = isReferenceProduct(prod) || isOpenAmountProduct(prod);
+    const clean = isRefOrOpen
+      ? input.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 30)
+      : input.value.replace(/\D/g, '').slice(0, 10);
+    if (clean !== input.value) {
+      input.value = clean;
+    }
+    this.form.controls.telefonoOreferencia.setValue(clean);
+  }
+
+  onAmountInput(event: Event): void {
+    const p = this.product();
+    if (!p || !isOpenAmountProduct(p)) return;
+    const input = event.target as HTMLInputElement;
+    const clean = input.value.replace(/[^0-9.]/g, '');
+    if (clean !== input.value) {
+      input.value = clean;
+    }
+    this.form.controls.monto.setValue(clean);
   }
 
   isAwaitingVerification(): boolean {
@@ -272,26 +352,83 @@ export class PurchaseComponent implements OnInit {
     return c.invalid && (c.dirty || c.touched);
   }
 
+  showValid(name: 'telefonoOreferencia' | 'monto' | 'passwordOPin'): boolean {
+    const c = this.form.controls[name];
+    return c.valid && (c.dirty || c.touched);
+  }
+
   errOf(name: 'telefonoOreferencia' | 'monto' | 'passwordOPin'): string | null {
     return BackendValidators.firstErrorMessage(this.form.controls[name]);
   }
 
-  abrirConfirmacion(): void {
+  async abrirConfirmacion(): Promise<void> {
     this.balanceError.set(null);
+    this.form.controls.monto.updateValueAndValidity();
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.purchaseService.submitting()) return;
+    if (this.form.invalid || this.purchaseService.submitting()) {
+      if (this.form.invalid) {
+        await this.alert.warning(
+          'Datos incompletos',
+          'Revisa los campos marcados antes de continuar con el pago.'
+        );
+      }
+      return;
+    }
 
     const acc = this.accountService.selectedAccount();
     if (!acc) {
-      this.balanceError.set('No se encontró una cuenta activa para procesar la compra.');
+      const msg = 'No se encontró una cuenta activa para procesar la compra.';
+      this.balanceError.set(msg);
+      await this.alert.error('Cuenta no disponible', msg);
+      return;
+    }
+    if (acc.estatus !== 'ACTIVA') {
+      const msg = `Tu cuenta se encuentra en estatus ${acc.estatus} y no puede realizar pagos.`;
+      this.balanceError.set(msg);
+      await this.alert.warning('Cuenta inactiva', msg);
       return;
     }
     const monto = this.montoEfectivo();
-    if (monto > acc.saldo) {
-      this.balanceError.set(`Saldo insuficiente. Disponible: $${acc.saldo.toFixed(2)}.`);
+    if (monto <= 0) {
+      const msg = 'El importe de la operación debe ser mayor a $0.00.';
+      this.balanceError.set(msg);
+      await this.alert.warning('Importe inválido', msg);
       return;
     }
-    this.showConfirmModal.set(true);
+    if (monto > acc.saldo) {
+      const msg = `Saldo insuficiente. Disponible: $${acc.saldo.toFixed(2)} MXN.`;
+      this.balanceError.set(msg);
+      await this.alert.warning('Saldo insuficiente', msg);
+      return;
+    }
+
+    const p = this.product();
+    if (!p) return;
+
+    const escapeHtml = (val: string) =>
+      val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const destino = escapeHtml(this.form.controls.telefonoOreferencia.value.trim());
+    const prodName = escapeHtml(p.nombreProducto);
+    const cuenta = escapeHtml(acc.numeroCuenta);
+
+    const confirmed = await this.alert.confirm({
+      icon: 'question',
+      title: 'Confirmar compra',
+      html: `
+        <div style="text-align:left;display:grid;gap:6px;">
+          <div><strong>Producto:</strong> ${prodName}</div>
+          <div><strong>Destino:</strong> <span class="mono">${destino}</span></div>
+          <div><strong>Importe:</strong> <strong style="color:#5b21b6;">$${monto.toFixed(2)} MXN</strong></div>
+          <div><strong>Cuenta cargo:</strong> <span class="mono">${cuenta}</span></div>
+        </div>
+      `,
+      confirmText: 'Confirmar pago',
+      cancelText: 'Cancelar',
+    });
+
+    if (confirmed) {
+      await this.ejecutarCompra();
+    }
   }
 
   async ejecutarCompra(): Promise<void> {
@@ -313,15 +450,67 @@ export class PurchaseComponent implements OnInit {
     if (result?.kind === 'success') {
       void this.accountService.loadAccounts(true);
       void this.historyService.loadInitial(acc.numeroCuenta);
+      const auth = result.response?.numAutorizacion
+        ? ` Autorización: ${result.response.numAutorizacion}.`
+        : '';
+      await this.alert.success('¡Compra exitosa!', `${result.message}${auth}`);
+    } else if (result?.kind === 'rejected') {
+      this.historyService.recordRejectedAttempt({
+        numeroCuenta: acc.numeroCuenta,
+        producto: p.nombreProducto,
+        upc: this.form.controls.telefonoOreferencia.value.trim() || p.idProducto,
+        monto: this.montoEfectivo(),
+        motivo: result.message,
+        codigoProveedor: result.providerCode,
+      });
+      void this.accountService.loadAccounts(true);
+      void this.historyService.loadInitial(acc.numeroCuenta);
+      const codeInfo = result.providerCode ? ` (Código: ${result.providerCode})` : '';
+      await this.alert.error(
+        'Compra rechazada',
+        `${result.message}${codeInfo}. El intento quedó registrado en tu historial.`
+      );
+    } else if (result?.kind === 'pending') {
+      void this.historyService.loadInitial(acc.numeroCuenta);
+      await this.alert.warning('Compra pendiente de conciliación', result.message);
+    } else if (result?.kind === 'timeout') {
+      await this.alert.warning('Tiempo de espera agotado', result.message);
+    } else if (result?.kind === 'communicationError') {
+      await this.alert.error('Error de comunicación', result.message);
     }
   }
 
   async verificarEstado(): Promise<void> {
     const result = await this.purchaseService.verifyRealStatus();
     const acc = this.accountService.selectedAccount();
-    if (result?.kind === 'success' && acc) {
+    const p = this.product();
+    if (!acc || !result) return;
+
+    if (result.kind === 'success') {
       void this.accountService.loadAccounts(true);
       void this.historyService.loadInitial(acc.numeroCuenta);
+      await this.alert.success('¡Compra confirmada!', result.message);
+    } else if (result.kind === 'rejected') {
+      if (p) {
+        this.historyService.recordRejectedAttempt({
+          numeroCuenta: acc.numeroCuenta,
+          producto: p.nombreProducto,
+          upc: this.form.controls.telefonoOreferencia.value.trim() || p.idProducto,
+          monto: this.montoEfectivo(),
+          motivo: result.message,
+          codigoProveedor: result.providerCode,
+        });
+      }
+      void this.accountService.loadAccounts(true);
+      void this.historyService.loadInitial(acc.numeroCuenta);
+      await this.alert.error('Compra rechazada', result.message);
+    } else if (result.kind === 'pending') {
+      void this.historyService.loadInitial(acc.numeroCuenta);
+      await this.alert.warning('Aún pendiente de conciliación', result.message);
+    } else if (result.kind === 'timeout') {
+      await this.alert.warning('Tiempo de espera agotado', result.message);
+    } else if (result.kind === 'communicationError') {
+      await this.alert.error('Error de comunicación', result.message);
     }
   }
 
@@ -330,9 +519,9 @@ export class PurchaseComponent implements OnInit {
       const ticket = await this.purchaseService.getTicket(folio);
       this.activeTicket.set(ticket);
     } catch (err) {
-      this.balanceError.set(
-        err instanceof ApiError ? err.message : 'No se pudo cargar el comprobante.'
-      );
+      const msg = err instanceof ApiError ? err.message : 'No se pudo cargar el comprobante.';
+      this.balanceError.set(msg);
+      await this.alert.error('Error al cargar comprobante', msg);
     }
   }
 

@@ -33,6 +33,7 @@
               "qrcode"
             ],
             "styles": [
+              "src/tailwind.css",
               "src/styles.scss"
             ]
           },
@@ -96,10 +97,8 @@
                 "input": "public"
               }
             ],
-            "allowedCommonJsDependencies": [
-              "qrcode"
-            ],
             "styles": [
+              "src/tailwind.css",
               "src/styles.scss"
             ]
           }

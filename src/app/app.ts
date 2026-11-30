@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AlertService } from './core/services/alert.service';
 import { AccountService } from './features/accounts/account.service';
 import { AuthService } from './features/auth/auth.service';
 import { CatalogService } from './features/catalog/catalog.service';
@@ -63,17 +64,18 @@ import { HistoryService } from './features/history/history.service';
       text-decoration: none;
     }
     .nav-link:hover {
-      background: rgba(56, 189, 248, 0.08);
-      color: var(--text-primary);
+      background: #f5f3ff;
+      color: var(--primary);
     }
     .active-nav {
-      background: rgba(14, 165, 233, 0.16);
-      color: var(--primary-light);
+      background: #ede9fe;
+      color: var(--primary);
     }
   `,
 })
 export class App implements OnInit {
   readonly authService = inject(AuthService);
+  private readonly alert = inject(AlertService);
   private readonly accountService = inject(AccountService);
   private readonly catalogService = inject(CatalogService);
   private readonly historyService = inject(HistoryService);
@@ -92,9 +94,20 @@ export class App implements OnInit {
   }
 
   async cerrarSesion(): Promise<void> {
+    const confirmed = await this.alert.confirm({
+      icon: 'warning',
+      title: '¿Cerrar sesión?',
+      text: 'Se finalizará tu sesión activa en este navegador.',
+      confirmText: 'Sí, cerrar sesión',
+      cancelText: 'Cancelar',
+      danger: true,
+    });
+    if (!confirmed) return;
+
     this.accountService.reset();
     this.catalogService.clearCache();
     this.historyService.reset();
     await this.authService.logout();
+    void this.alert.toast('info', 'Sesión cerrada correctamente');
   }
 }

@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../../core/models/api-error.model';
+import { AlertService } from '../../../core/services/alert.service';
 import { BackendValidators } from '../../../core/validators/backend.validators';
 import { AuthService } from '../auth.service';
 
@@ -11,21 +12,24 @@ import { AuthService } from '../auth.service';
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
-    <div class="auth-shell">
-      <div style="width:100%;max-width:440px;">
-        <div style="text-align:center;margin-bottom:24px;">
-          <div style="display:inline-flex;padding:14px 18px;border-radius:16px;background:rgba(14,165,233,0.14);border:1px solid rgba(14,165,233,0.35);color:var(--primary-light);font-weight:800;font-size:1.25rem;letter-spacing:1px;">
-            GESTOPAGO BANK
+    <div class="flex min-h-screen items-center justify-center bg-[#f7f6fa] px-4 py-8">
+      <div class="w-full max-w-md">
+        <div class="mb-6 flex items-center gap-3">
+          <span
+            class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-violet-800 text-base font-bold text-white"
+          >
+            G
+          </span>
+          <div>
+            <div class="text-lg font-bold tracking-tight text-zinc-900">GestoPago Bank</div>
+            <div class="text-xs text-zinc-500">Portal Web de Comercio Digital</div>
           </div>
-          <p style="color:var(--text-secondary);margin:10px 0 0;font-size:0.9rem;">
-            Portal Web Corporativo de Comercio Digital
-          </p>
         </div>
 
-        <div class="card">
-          <h1 style="margin:0 0 6px;font-size:1.3rem;">Iniciar sesión</h1>
-          <p style="margin:0 0 20px;color:var(--text-secondary);font-size:0.84rem;">
-            Usa las mismas credenciales de tu app móvil. El servidor garantiza una sola sesión activa simultáneamente.
+        <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs sm:p-7">
+          <h1 class="text-xl font-bold text-zinc-900">Iniciar sesión</h1>
+          <p class="mt-1 mb-5 text-sm text-zinc-600">
+            Usa las mismas credenciales de tu app móvil. Solo se permite una sesión activa a la vez.
           </p>
 
           @if (authService.sessionAlert(); as alertMsg) {
@@ -47,6 +51,7 @@ import { AuthService } from '../auth.service';
                 formControlName="correo"
                 autocomplete="email"
                 placeholder="usuario@correo.com"
+                (blur)="trimCorreo()"
                 [class.is-invalid]="showError('correo')"
                 [class.is-valid]="showValid('correo')"
               />
@@ -83,7 +88,11 @@ import { AuthService } from '../auth.service';
               }
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block" [disabled]="loading()">
+            <button
+              type="submit"
+              class="btn btn-primary btn-block"
+              [disabled]="form.invalid || loading()"
+            >
               @if (loading()) {
                 <span class="spinner"></span> Validando...
               } @else {
@@ -92,9 +101,11 @@ import { AuthService } from '../auth.service';
             </button>
           </form>
 
-          <div style="text-align:center;margin-top:18px;font-size:0.88rem;">
-            <span style="color:var(--text-secondary);">¿Aún no tienes cuenta? </span>
-            <a routerLink="/registro">Crear cuenta</a>
+          <div class="mt-5 text-center text-sm text-zinc-600">
+            ¿Aún no tienes cuenta?
+            <a routerLink="/registro" class="font-semibold text-violet-800 hover:underline">
+              Crear cuenta
+            </a>
           </div>
         </div>
       </div>
@@ -104,6 +115,7 @@ import { AuthService } from '../auth.service';
 export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  private readonly alert = inject(AlertService);
   readonly authService = inject(AuthService);
 
   readonly loading = signal(false);
@@ -129,10 +141,20 @@ export class LoginComponent {
     return BackendValidators.firstErrorMessage(this.form.controls[name]);
   }
 
+  trimCorreo(): void {
+    const trimmed = this.form.controls.correo.value.trim().toLowerCase();
+    if (trimmed !== this.form.controls.correo.value) {
+      this.form.controls.correo.setValue(trimmed);
+    }
+  }
+
   async submit(): Promise<void> {
+    this.trimCorreo();
     this.form.markAllAsTouched();
     if (this.form.invalid || this.loading()) {
-      this.errorMessage.set('Revisa tu correo electrónico y contraseña antes de continuar.');
+      const msg = 'Revisa tu correo electrónico y contraseña antes de continuar.';
+      this.errorMessage.set(msg);
+      void this.alert.warning('Datos incompletos', msg);
       return;
     }
 
@@ -141,11 +163,12 @@ export class LoginComponent {
     try {
       const { correo, password } = this.form.getRawValue();
       await this.authService.login(correo, password);
+      void this.alert.toast('info', 'Credenciales válidas. Completa tu verificación 2FA.');
       await this.router.navigate(['/2fa']);
     } catch (err) {
-      this.errorMessage.set(
-        err instanceof ApiError ? err.message : 'No fue posible iniciar sesión.'
-      );
+      const msg = err instanceof ApiError ? err.message : 'No fue posible iniciar sesión.';
+      this.errorMessage.set(msg);
+      await this.alert.error('No se pudo iniciar sesión', msg);
     } finally {
       this.loading.set(false);
     }

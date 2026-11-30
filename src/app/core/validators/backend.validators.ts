@@ -20,11 +20,34 @@ export const AMOUNT_FORMAT_REGEX = /^\d{1,8}(\.\d{1,2})?$/;
 export const INCOME_FORMAT_REGEX = /^\d{1,10}(\.\d{1,2})?$/;
 export const ADDRESS_TEXT_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,#/\-\s()]+$/;
 export const MUNICIPALITY_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,'\-\s]+$/;
-export const HOUSE_NUMBER_REGEX = /^[a-zA-Z0-9\s\-/.#]+$/;
-export const OCCUPATION_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,/\-\s]+$/;
+export const HOUSE_NUMBER_REGEX = /^\d+$/;
+export const OCCUPATION_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,/\-\s]+$/;
 export const UNSAFE_SEARCH_REGEX = /[<>{};]/;
 export const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+const LETTER_WORD_REGEX = /[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]+/g;
+const TITLE_CASE_WORD_REGEX = /^[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]*$/;
+
+export function toTitleCase(raw: string, trimEnd = true): string {
+  const normalized = raw.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+  const target = trimEnd ? normalized.trim() : normalized;
+  if (!target) return '';
+
+  return target.replace(LETTER_WORD_REGEX, (word) => {
+    const first = word.charAt(0).toLocaleUpperCase('es-MX');
+    const rest = word.slice(1).toLocaleLowerCase('es-MX');
+    return `${first}${rest}`;
+  });
+}
+
+export function isValidTitleCase(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const words = trimmed.match(LETTER_WORD_REGEX);
+  if (!words || words.length === 0) return false;
+  return words.every((word) => TITLE_CASE_WORD_REGEX.test(word));
+}
 
 export const ESTADOS_MEXICO: readonly string[] = [
   'AGUASCALIENTES',
@@ -163,6 +186,9 @@ export class BackendValidators {
       if (!v) {
         return required ? { required: `${label} es obligatorio` } : null;
       }
+      if (/\d/.test(v)) {
+        return { noNumbers: `${label} no debe contener números` };
+      }
       if (required && v.length < 2) {
         return { minlength: `${label} debe tener al menos 2 caracteres` };
       }
@@ -174,6 +200,9 @@ export class BackendValidators {
       }
       if (!PERSON_NAME_REGEX.test(v)) {
         return { pattern: `${label} solo debe contener letras y espacios` };
+      }
+      if (!isValidTitleCase(v)) {
+        return { titleCase: `${label} debe usar formato Title Case (Ej. Ana María)` };
       }
       return null;
     };
@@ -244,6 +273,9 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return { required: 'El teléfono móvil es obligatorio' };
+      if (/[a-zA-Z]/.test(v)) {
+        return { noLetters: 'El teléfono móvil no acepta letras' };
+      }
       if (!PHONE_10_REGEX.test(v)) {
         return { phone: 'El teléfono debe contener exactamente 10 dígitos' };
       }
@@ -267,10 +299,14 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return { required: 'La ocupación es obligatoria' };
+      if (/\d/.test(v)) return { noNumbers: 'La ocupación no debe contener números' };
       if (v.length < 2) return { minlength: 'La ocupación debe tener al menos 2 caracteres' };
       if (v.length > 60) return { maxlength: 'La ocupación no puede exceder 60 caracteres' };
       if (!OCCUPATION_REGEX.test(v)) {
-        return { pattern: 'La ocupación contiene caracteres no permitidos' };
+        return { pattern: 'La ocupación solo debe contener letras y espacios' };
+      }
+      if (!isValidTitleCase(v)) {
+        return { titleCase: 'La ocupación debe usar formato Title Case (Ej. Ingeniero Civil)' };
       }
       return null;
     };
@@ -280,6 +316,9 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return { required: 'El ingreso mensual es obligatorio' };
+      if (/[a-zA-Z]/.test(v)) {
+        return { noLetters: 'El ingreso mensual no acepta letras' };
+      }
       if (!INCOME_FORMAT_REGEX.test(v)) {
         return { format: 'Ingresa un monto numérico válido con máximo 2 decimales' };
       }
@@ -303,6 +342,9 @@ export class BackendValidators {
       if (!ADDRESS_TEXT_REGEX.test(v)) {
         return { pattern: 'La calle contiene caracteres no permitidos' };
       }
+      if (/[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]/.test(v) && !isValidTitleCase(v)) {
+        return { titleCase: 'La calle debe usar formato Title Case (Ej. Av. Reforma)' };
+      }
       return null;
     };
   }
@@ -311,9 +353,12 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return { required: 'El número exterior es obligatorio' };
-      if (v.length > 20) return { maxlength: 'El número exterior no puede exceder 20 caracteres' };
+      if (/[a-zA-Z]/.test(v)) {
+        return { noLetters: 'El número exterior no acepta letras' };
+      }
+      if (v.length > 20) return { maxlength: 'El número exterior no puede exceder 20 dígitos' };
       if (!HOUSE_NUMBER_REGEX.test(v)) {
-        return { pattern: 'Solo se permiten letras, números y símbolos (- / . #)' };
+        return { pattern: 'El número exterior solo acepta dígitos numéricos' };
       }
       return null;
     };
@@ -323,9 +368,12 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return null;
-      if (v.length > 20) return { maxlength: 'El número interior no puede exceder 20 caracteres' };
+      if (/[a-zA-Z]/.test(v)) {
+        return { noLetters: 'El número interior no acepta letras' };
+      }
+      if (v.length > 20) return { maxlength: 'El número interior no puede exceder 20 dígitos' };
       if (!HOUSE_NUMBER_REGEX.test(v)) {
-        return { pattern: 'Solo se permiten letras, números y símbolos (- / . #)' };
+        return { pattern: 'El número interior solo acepta dígitos numéricos' };
       }
       return null;
     };
@@ -340,6 +388,9 @@ export class BackendValidators {
       if (!ADDRESS_TEXT_REGEX.test(v)) {
         return { pattern: 'La colonia contiene caracteres no permitidos' };
       }
+      if (/[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]/.test(v) && !isValidTitleCase(v)) {
+        return { titleCase: 'La colonia debe usar formato Title Case (Ej. Juárez)' };
+      }
       return null;
     };
   }
@@ -348,10 +399,14 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return { required: 'El municipio o alcaldía es obligatorio' };
+      if (/\d/.test(v)) return { noNumbers: 'El municipio no debe contener números' };
       if (v.length < 2) return { minlength: 'El municipio debe tener al menos 2 caracteres' };
       if (v.length > 100) return { maxlength: 'El municipio no puede exceder 100 caracteres' };
       if (!MUNICIPALITY_REGEX.test(v)) {
-        return { pattern: 'El municipio solo debe contener letras, espacios y signos básicos' };
+        return { pattern: 'El municipio solo debe contener letras y espacios' };
+      }
+      if (!isValidTitleCase(v)) {
+        return { titleCase: 'El municipio debe usar formato Title Case (Ej. Cuauhtémoc)' };
       }
       return null;
     };
@@ -361,6 +416,9 @@ export class BackendValidators {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
       if (!v) return { required: 'El código postal es obligatorio' };
+      if (/[a-zA-Z]/.test(v)) {
+        return { noLetters: 'El código postal no acepta letras' };
+      }
       if (!POSTAL_CODE_5_REGEX.test(v)) {
         return { cp: 'El código postal debe contener exactamente 5 dígitos numéricos' };
       }

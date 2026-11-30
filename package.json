@@ -28,8 +28,12 @@
     "@angular/forms": "^20.3.0",
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "postcss": "^8.5.34",
     "qrcode": "^1.5.4",
     "rxjs": "~7.8.0",
+    "sweetalert2": "^11.26.26",
+    "tailwindcss": "^4.3.5",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"
   },

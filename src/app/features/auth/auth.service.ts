@@ -7,6 +7,7 @@ import { API_ENDPOINTS } from '../../core/constants/api-endpoints';
 import { SKIP_AUTH } from '../../core/http/auth.interceptor';
 import { ApiError } from '../../core/models/api-error.model';
 import { TokenStorageService } from '../../core/security/token-storage.service';
+import { AlertService } from '../../core/services/alert.service';
 import {
   AuthSession,
   LoginChallenge,
@@ -19,6 +20,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly storage = inject(TokenStorageService);
   private readonly router = inject(Router);
+  private readonly alert = inject(AlertService);
   private readonly baseUrl = environment.apiBaseUrl;
 
   readonly session = signal<AuthSession | null>(null);
@@ -37,6 +39,7 @@ export class AuthService {
       this.challenge.set(null);
       this.sessionAlert.set(reason);
       void this.router.navigate(['/login']);
+      void this.alert.warning('Sesión finalizada', reason);
     });
   }
 

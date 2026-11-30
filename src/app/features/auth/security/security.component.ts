@@ -1,7 +1,9 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { environment } from '../../../../environments/environment';
 import { ApiError } from '../../../core/models/api-error.model';
+import { AlertService } from '../../../core/services/alert.service';
 import { BackendValidators } from '../../../core/validators/backend.validators';
 import { AccountService } from '../../accounts/account.service';
 import { AuthService } from '../auth.service';
@@ -29,7 +31,7 @@ import { AuthService } from '../auth.service';
           <button type="button" class="btn btn-outline" (click)="verificarSesion()">
             Verificar sesión con servidor
           </button>
-          <button type="button" class="btn btn-danger" (click)="authService.logout()">
+          <button type="button" class="btn btn-danger" (click)="cerrarSesion()">
             Cerrar sesión de forma segura
           </button>
         </div>
@@ -52,36 +54,101 @@ import { AuthService } from '../auth.service';
           type="button"
           class="btn btn-outline btn-block"
           style="margin-bottom:16px;"
-          [disabled]="loading()"
+          [disabled]="loading() || cooldown() > 0"
           (click)="solicitarOtp()"
         >
-          Solicitar código 2FA por correo
+          {{ cooldown() > 0 ? 'Reenviar código 2FA (' + cooldown() + 's)' : 'Solicitar código 2FA por correo' }}
         </button>
 
         <form [formGroup]="form" (ngSubmit)="cambiarPin()" novalidate>
           <div class="form-group">
-            <label>Contraseña de acceso</label>
-            <input type="password" class="form-control" formControlName="password" />
-            @if (form.controls.password.invalid && form.controls.password.touched) {
-              <span class="field-error">La contraseña es obligatoria</span>
+            <label for="sec-pass">Contraseña de acceso *</label>
+            <div class="input-row">
+              <input
+                id="sec-pass"
+                [type]="showPassword() ? 'text' : 'password'"
+                maxlength="72"
+                class="form-control"
+                formControlName="password"
+                placeholder="Tu contraseña actual"
+                [class.is-invalid]="showErr('password')"
+                [class.is-valid]="showValid('password')"
+              />
+              <button
+                type="button"
+                class="btn btn-outline"
+                style="padding:10px 12px;font-size:0.8rem;"
+                (click)="showPassword.set(!showPassword())"
+              >
+                {{ showPassword() ? 'Ocultar' : 'Ver' }}
+              </button>
+            </div>
+            @if (showErr('password')) {
+              <span class="field-error">{{ getErr('password') }}</span>
             }
           </div>
+
+          <div class="form-group">
+            <label for="sec-otp">Código 2FA (6 dígitos) *</label>
+            <input
+              id="sec-otp"
+              type="text"
+              inputmode="numeric"
+              class="form-control mono"
+              maxlength="6"
+              formControlName="otp"
+              placeholder="000000"
+              (input)="onDigitsOnly('otp', 6, $event)"
+              [class.is-invalid]="showErr('otp')"
+              [class.is-valid]="showValid('otp')"
+            />
+            <span class="field-hint">{{ form.controls.otp.value.length }}/6 dígitos numéricos</span>
+            @if (showErr('otp')) {
+              <span class="field-error">{{ getErr('otp') }}</span>
+            }
+          </div>
+
           <div class="grid-2">
             <div class="form-group">
-              <label>Código 2FA (6 dígitos)</label>
-              <input class="form-control mono" maxlength="6" formControlName="otp" />
-              @if (form.controls.otp.invalid && form.controls.otp.touched) {
-                <span class="field-error">{{ getErr('otp') }}</span>
-              }
-            </div>
-            <div class="form-group">
-              <label>Nuevo NIP (4 dígitos)</label>
-              <input type="password" class="form-control mono" maxlength="4" formControlName="nuevoPin" />
-              @if (form.controls.nuevoPin.invalid && form.controls.nuevoPin.touched) {
+              <label for="sec-pin">Nuevo NIP (4 dígitos) *</label>
+              <input
+                id="sec-pin"
+                type="password"
+                inputmode="numeric"
+                class="form-control mono"
+                maxlength="4"
+                formControlName="nuevoPin"
+                placeholder="••••"
+                (input)="onDigitsOnly('nuevoPin', 4, $event)"
+                [class.is-invalid]="showErr('nuevoPin')"
+                [class.is-valid]="showValid('nuevoPin')"
+              />
+              <span class="field-hint">{{ form.controls.nuevoPin.value.length }}/4 dígitos</span>
+              @if (showErr('nuevoPin')) {
                 <span class="field-error">{{ getErr('nuevoPin') }}</span>
               }
             </div>
+
+            <div class="form-group">
+              <label for="sec-pin-confirm">Confirmar nuevo NIP *</label>
+              <input
+                id="sec-pin-confirm"
+                type="password"
+                inputmode="numeric"
+                class="form-control mono"
+                maxlength="4"
+                formControlName="confirmarPin"
+                placeholder="••••"
+                (input)="onDigitsOnly('confirmarPin', 4, $event)"
+                [class.is-invalid]="showErr('confirmarPin')"
+                [class.is-valid]="showValid('confirmarPin')"
+              />
+              @if (showErr('confirmarPin')) {
+                <span class="field-error">{{ getErr('confirmarPin') }}</span>
+              }
+            </div>
           </div>
+
           <button type="submit" class="btn btn-primary btn-block" [disabled]="loading()">
             @if (loading()) { <span class="spinner"></span> Actualizando... } @else { Actualizar NIP }
           </button>
@@ -90,26 +157,65 @@ import { AuthService } from '../auth.service';
     </div>
   `,
 })
-export class SecurityComponent implements OnInit {
+export class SecurityComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
+  private readonly alert = inject(AlertService);
   readonly authService = inject(AuthService);
   readonly accountService = inject(AccountService);
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly success = signal<string | null>(null);
+  readonly showPassword = signal(false);
+  readonly cooldown = signal(0);
+  private cooldownTimer: ReturnType<typeof setInterval> | null = null;
 
-  readonly form = this.fb.nonNullable.group({
-    password: ['', [Validators.required]],
-    otp: ['', [BackendValidators.otp6()]],
-    nuevoPin: ['', [BackendValidators.pin4()]],
-  });
+  readonly form = this.fb.nonNullable.group(
+    {
+      password: ['', [BackendValidators.loginPassword()]],
+      otp: ['', [BackendValidators.otp6()]],
+      nuevoPin: ['', [BackendValidators.pin4()]],
+      confirmarPin: ['', [BackendValidators.pin4()]],
+    },
+    {
+      validators: [
+        BackendValidators.matchFields('nuevoPin', 'confirmarPin', 'Los NIP no coinciden'),
+      ],
+    }
+  );
 
   ngOnInit(): void {
     void this.accountService.loadAccounts();
   }
 
-  getErr(name: 'otp' | 'nuevoPin'): string | null {
+  ngOnDestroy(): void {
+    if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+  }
+
+  onDigitsOnly(
+    name: 'otp' | 'nuevoPin' | 'confirmarPin',
+    maxLen: number,
+    event: Event
+  ): void {
+    const input = event.target as HTMLInputElement;
+    const clean = input.value.replace(/\D/g, '').slice(0, maxLen);
+    if (clean !== input.value) {
+      input.value = clean;
+    }
+    this.form.controls[name].setValue(clean);
+  }
+
+  showErr(name: keyof typeof this.form.controls): boolean {
+    const c = this.form.controls[name];
+    return c.invalid && (c.dirty || c.touched);
+  }
+
+  showValid(name: keyof typeof this.form.controls): boolean {
+    const c = this.form.controls[name];
+    return c.valid && (c.dirty || c.touched);
+  }
+
+  getErr(name: keyof typeof this.form.controls): string | null {
     return BackendValidators.firstErrorMessage(this.form.controls[name]);
   }
 
@@ -118,19 +224,42 @@ export class SecurityComponent implements OnInit {
     this.success.set(null);
     const ok = await this.authService.verifySession();
     if (ok) {
-      this.success.set('Tu sesión sigue activa y validada por el servidor.');
+      const msg = 'Tu sesión sigue activa y validada por el servidor.';
+      this.success.set(msg);
+      await this.alert.success('Sesión verificada', msg);
+    } else {
+      await this.alert.warning('Sesión no válida', 'No se pudo validar tu sesión actual.');
     }
   }
 
+  async cerrarSesion(): Promise<void> {
+    const confirmed = await this.alert.confirm({
+      icon: 'warning',
+      title: '¿Cerrar sesión?',
+      text: 'Se finalizará tu sesión activa en este navegador.',
+      confirmText: 'Sí, cerrar sesión',
+      cancelText: 'Cancelar',
+      danger: true,
+    });
+    if (!confirmed) return;
+    await this.authService.logout();
+    void this.alert.toast('info', 'Sesión cerrada de forma segura');
+  }
+
   async solicitarOtp(): Promise<void> {
+    if (this.loading() || this.cooldown() > 0) return;
     this.loading.set(true);
     this.error.set(null);
     this.success.set(null);
     try {
       const msg = await this.authService.requestPinOtp();
       this.success.set(msg);
+      this.startCooldown();
+      await this.alert.success('Código 2FA enviado', msg);
     } catch (err) {
-      this.error.set(err instanceof ApiError ? err.message : 'No se pudo solicitar el código.');
+      const msg = err instanceof ApiError ? err.message : 'No se pudo solicitar el código.';
+      this.error.set(msg);
+      await this.alert.error('Error al enviar código', msg);
     } finally {
       this.loading.set(false);
     }
@@ -138,7 +267,22 @@ export class SecurityComponent implements OnInit {
 
   async cambiarPin(): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.loading()) return;
+    if (this.form.invalid || this.loading()) {
+      const msg = 'Corrige los campos marcados antes de actualizar el NIP.';
+      this.error.set(msg);
+      await this.alert.warning('Campos incompletos', msg);
+      return;
+    }
+
+    const confirmed = await this.alert.confirm({
+      icon: 'question',
+      title: '¿Actualizar NIP transaccional?',
+      text: 'Tu nuevo NIP de 4 dígitos se usará para autorizar compras a partir de este momento.',
+      confirmText: 'Sí, actualizar NIP',
+      cancelText: 'Cancelar',
+    });
+    if (!confirmed) return;
+
     this.loading.set(true);
     this.error.set(null);
     this.success.set(null);
@@ -147,10 +291,27 @@ export class SecurityComponent implements OnInit {
       const msg = await this.authService.changePinSecure(password, otp, nuevoPin);
       this.success.set(msg);
       this.form.reset();
+      await this.alert.success('NIP actualizado', msg);
     } catch (err) {
-      this.error.set(err instanceof ApiError ? err.message : 'Error al actualizar el NIP.');
+      const msg = err instanceof ApiError ? err.message : 'Error al actualizar el NIP.';
+      this.error.set(msg);
+      await this.alert.error('No se pudo actualizar el NIP', msg);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private startCooldown(): void {
+    if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+    this.cooldown.set(environment.otpCooldownSeconds);
+    this.cooldownTimer = setInterval(() => {
+      const next = this.cooldown() - 1;
+      if (next <= 0) {
+        this.cooldown.set(0);
+        if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+      } else {
+        this.cooldown.set(next);
+      }
+    }, 1000);
   }
 }

@@ -1,7 +1,9 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { AlertService } from '../../core/services/alert.service';
+import { BackendValidators } from '../../core/validators/backend.validators';
 import { AccountService } from '../accounts/account.service';
 import {
   CatalogProduct,
@@ -16,14 +18,14 @@ import {
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, CurrencyPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, CurrencyPipe],
   template: `
     <div class="page-container">
-      <section class="card" style="background:linear-gradient(135deg,#0c4a6e,#0f172a);border-color:rgba(14,165,233,0.4);margin-bottom:20px;">
+      <section class="mb-5 rounded-xl bg-violet-900 p-6 text-white shadow-xs">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <div style="font-size:0.84rem;color:var(--text-secondary);">Saldo disponible</div>
-            <div style="font-size:2rem;font-weight:800;margin:2px 0;">
+            <div class="text-xs font-medium text-violet-200">Saldo disponible</div>
+            <div class="my-1 text-3xl font-bold text-white">
               @if (accountService.selectedAccount(); as acc) {
                 {{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}
               } @else {
@@ -31,7 +33,7 @@ import {
               }
             </div>
             @if (accountService.selectedAccount(); as acc) {
-              <div style="font-size:0.82rem;color:var(--text-secondary);">
+              <div class="text-xs text-violet-200">
                 Cuenta: <span class="mono">{{ acc.numeroCuenta }}</span>
               </div>
             }
@@ -50,16 +52,22 @@ import {
       </section>
 
       <section class="card" style="margin-bottom:20px;padding:18px;">
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-          <input
-            type="search"
-            class="form-control"
-            style="flex:1;min-width:240px;"
-            placeholder="Buscar por nombre, servicio o descripción (ej. Telcel, CFE)..."
-            [ngModel]="searchQuery()"
-            (ngModelChange)="onSearchChange($event)"
-          />
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;">
+          <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:4px;">
+            <input
+              type="search"
+              class="form-control"
+              maxlength="80"
+              placeholder="Buscar por nombre, servicio o descripción (ej. Telcel, CFE)..."
+              [formControl]="searchControl"
+              (input)="onSearchInput()"
+              [class.is-invalid]="searchControl.invalid"
+            />
+            @if (searchControl.invalid) {
+              <span class="field-error">{{ searchError() }}</span>
+            }
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;padding-top:10px;">
             <input
               type="checkbox"
               [ngModel]="onlyAvailable()"
@@ -227,8 +235,14 @@ import {
 })
 export class CatalogComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly alert = inject(AlertService);
   readonly catalogService = inject(CatalogService);
   readonly accountService = inject(AccountService);
+
+  readonly searchControl = new FormControl('', {
+    nonNullable: true,
+    validators: [BackendValidators.safeSearch(80)],
+  });
 
   readonly searchQuery = signal('');
   readonly selectedCategory = signal('Todos');
@@ -274,9 +288,15 @@ export class CatalogComponent implements OnInit {
     void this.catalogService.loadCatalog();
   }
 
-  onSearchChange(value: string): void {
-    this.searchQuery.set(value);
-    this.page.set(1);
+  onSearchInput(): void {
+    if (this.searchControl.valid) {
+      this.searchQuery.set(this.searchControl.value);
+      this.page.set(1);
+    }
+  }
+
+  searchError(): string | null {
+    return BackendValidators.firstErrorMessage(this.searchControl);
   }
 
   selectCategory(cat: string): void {
@@ -294,15 +314,25 @@ export class CatalogComponent implements OnInit {
   }
 
   limpiarFiltros(): void {
+    this.searchControl.setValue('');
     this.searchQuery.set('');
     this.selectedCategory.set('Todos');
     this.onlyAvailable.set(false);
     this.page.set(1);
+    void this.alert.toast('info', 'Filtros restablecidos');
   }
 
-  recargar(): void {
-    void this.accountService.loadAccounts(true);
-    void this.catalogService.loadCatalog(true);
+  async recargar(): Promise<void> {
+    await Promise.all([
+      this.accountService.loadAccounts(true),
+      this.catalogService.loadCatalog(true),
+    ]);
+    const err = this.catalogService.error();
+    if (err) {
+      await this.alert.error('Error al actualizar catálogo', err);
+    } else {
+      void this.alert.toast('success', 'Catálogo y saldo actualizados');
+    }
   }
 
   irAComprar(prod: CatalogProduct): void {

@@ -1,16 +1,25 @@
-import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpErrorResponse,
+  HttpHeaders,
+} from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { EXTERNAL_API } from '../http/auth.interceptor';
+import { toTitleCase } from '../validators/backend.validators';
 
 export interface PostalCodeInfo {
   codigoPostal: string;
+  pais: string;
   estado: string;
   estadoNombre: string;
   municipio: string;
+  ciudad: string;
+  localidad: string;
   colonias: string[];
-  fuente: 'SEPOMEX' | 'Zippopotam';
+  fuente: 'Postalia';
 }
 
 export type PostalCodeLookupResult =
@@ -18,26 +27,25 @@ export type PostalCodeLookupResult =
   | { status: 'not_found'; message: string }
   | { status: 'error'; message: string };
 
-interface SepomexEntry {
-  d_codigo?: string;
-  d_asenta?: string;
-  d_mnpio?: string;
-  d_estado?: string;
-  d_ciudad?: string;
+type PostaliaColonyItem = string | { nombre?: string; name?: string; asentamiento?: string };
+
+interface PostaliaPayload {
+  codigo_postal?: string;
+  cp?: string;
+  estado?: string;
+  municipio?: string;
+  ciudad?: string;
+  localidad?: string;
+  zona?: string;
+  pais?: string;
+  colonias?: PostaliaColonyItem[];
+  asentamientos?: PostaliaColonyItem[];
 }
 
-interface SepomexResponse {
-  zip_codes?: SepomexEntry[];
-}
-
-interface ZippopotamPlace {
-  'place name'?: string;
-  state?: string;
-}
-
-interface ZippopotamResponse {
-  'post code'?: string;
-  places?: ZippopotamPlace[];
+interface PostaliaResponse extends PostaliaPayload {
+  data?: PostaliaPayload;
+  error?: boolean | string;
+  message?: string;
 }
 
 const STATE_ALIASES: Record<string, string> = {
@@ -82,6 +90,65 @@ const STATE_ALIASES: Record<string, string> = {
   ZACATECAS: 'ZACATECAS',
 };
 
+const STATE_ABBREVIATIONS: Record<string, string> = {
+  AGS: 'AGUASCALIENTES',
+  BC: 'BAJA_CALIFORNIA',
+  BCN: 'BAJA_CALIFORNIA',
+  BCS: 'BAJA_CALIFORNIA_SUR',
+  CAMP: 'CAMPECHE',
+  CAM: 'CAMPECHE',
+  CHIS: 'CHIAPAS',
+  CHP: 'CHIAPAS',
+  CHIH: 'CHIHUAHUA',
+  CHH: 'CHIHUAHUA',
+  CDMX: 'CIUDAD_DE_MEXICO',
+  DF: 'CIUDAD_DE_MEXICO',
+  COAH: 'COAHUILA',
+  COA: 'COAHUILA',
+  COL: 'COLIMA',
+  DGO: 'DURANGO',
+  DUR: 'DURANGO',
+  MEX: 'ESTADO_DE_MEXICO',
+  EDOMEX: 'ESTADO_DE_MEXICO',
+  GTO: 'GUANAJUATO',
+  GUA: 'GUANAJUATO',
+  GRO: 'GUERRERO',
+  HGO: 'HIDALGO',
+  HID: 'HIDALGO',
+  JAL: 'JALISCO',
+  MICH: 'MICHOACAN',
+  MIC: 'MICHOACAN',
+  MOR: 'MORELOS',
+  NAY: 'NAYARIT',
+  NL: 'NUEVO_LEON',
+  NLE: 'NUEVO_LEON',
+  OAX: 'OAXACA',
+  PUE: 'PUEBLA',
+  QRO: 'QUERETARO',
+  QUE: 'QUERETARO',
+  QROO: 'QUINTANA_ROO',
+  ROO: 'QUINTANA_ROO',
+  SLP: 'SAN_LUIS_POTOSI',
+  SIN: 'SINALOA',
+  SON: 'SONORA',
+  TAB: 'TABASCO',
+  TAMPS: 'TAMAULIPAS',
+  TAM: 'TAMAULIPAS',
+  TLAX: 'TLAXCALA',
+  TLA: 'TLAXCALA',
+  VER: 'VERACRUZ',
+  YUC: 'YUCATAN',
+  ZAC: 'ZACATECAS',
+};
+
+function extractColonyName(item: PostaliaColonyItem): string {
+  if (typeof item === 'string') {
+    return toTitleCase(item);
+  }
+  const raw = item?.nombre ?? item?.name ?? item?.asentamiento ?? '';
+  return toTitleCase(String(raw));
+}
+
 export function normalizeStateToBackendEnum(rawState: string): string {
   const cleaned = rawState
     .normalize('NFD')
@@ -93,6 +160,11 @@ export function normalizeStateToBackendEnum(rawState: string): string {
 
   if (STATE_ALIASES[cleaned]) {
     return STATE_ALIASES[cleaned];
+  }
+
+  const compact = cleaned.replace(/_/g, '');
+  if (STATE_ABBREVIATIONS[compact]) {
+    return STATE_ABBREVIATIONS[compact];
   }
 
   for (const [alias, enumVal] of Object.entries(STATE_ALIASES)) {
@@ -122,106 +194,103 @@ export class PostalCodeService {
       return { status: 'found', data: cached };
     }
 
-    const sepomexResult = await this.querySepomex(cp);
-    if (sepomexResult.status === 'found' || sepomexResult.status === 'not_found') {
-      return sepomexResult;
-    }
-
-    return this.queryZippopotam(cp);
+    return this.queryPostalia(cp);
   }
 
-  private async querySepomex(cp: string): Promise<PostalCodeLookupResult> {
-    try {
-      const res = await firstValueFrom(
-        this.http.get<SepomexResponse>(environment.postalCodeApiUrl, {
-          params: { zip_code: cp, per_page: '100' },
-          context: new HttpContext().set(EXTERNAL_API, true),
-        })
-      );
-
-      const entries = res?.zip_codes ?? [];
-      if (entries.length === 0) {
-        return {
-          status: 'not_found',
-          message: `El código postal ${cp} no existe en el catálogo oficial de SEPOMEX.`,
-        };
-      }
-
-      const first = entries[0];
-      const colonias = Array.from(
-        new Set(
-          entries
-            .map((e) => (e.d_asenta ?? '').trim())
-            .filter((name) => name.length > 0)
-        )
-      ).sort((a, b) => a.localeCompare(b, 'es'));
-
-      const rawState = (first.d_estado ?? '').trim();
-      const info: PostalCodeInfo = {
-        codigoPostal: cp,
-        estado: normalizeStateToBackendEnum(rawState),
-        estadoNombre: rawState || 'Ciudad de México',
-        municipio: (first.d_mnpio ?? first.d_ciudad ?? '').trim(),
-        colonias,
-        fuente: 'SEPOMEX',
-      };
-
-      this.cache.set(cp, info);
-      return { status: 'found', data: info };
-    } catch {
+  private async queryPostalia(cp: string): Promise<PostalCodeLookupResult> {
+    const apiKey = environment.postaliaApiKey.trim();
+    if (!apiKey) {
       return {
         status: 'error',
-        message: 'No se pudo consultar SEPOMEX.',
+        message:
+          'Configura tu postaliaApiKey en environment.ts para autocompletar el domicilio (puedes capturar los datos manualmente).',
       };
     }
-  }
 
-  private async queryZippopotam(cp: string): Promise<PostalCodeLookupResult> {
     try {
+      const headers = new HttpHeaders({
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      });
+
+      const baseUrl = environment.postaliaApiUrl.replace(/\/+$/, '');
       const res = await firstValueFrom(
-        this.http.get<ZippopotamResponse>(`${environment.postalCodeFallbackApiUrl}/${cp}`, {
+        this.http.get<PostaliaResponse>(`${baseUrl}/${cp}`, {
+          headers,
           context: new HttpContext().set(EXTERNAL_API, true),
         })
       );
 
-      const places = res?.places ?? [];
-      if (places.length === 0) {
+      const payload: PostaliaPayload = res?.data ?? res ?? {};
+      const rawState = (payload.estado ?? '').trim();
+      const municipio = toTitleCase(payload.municipio ?? '');
+      const rawColonias = Array.isArray(payload.colonias)
+        ? payload.colonias
+        : Array.isArray(payload.asentamientos)
+          ? payload.asentamientos
+          : [];
+
+      const colonias = Array.from(
+        new Set(rawColonias.map(extractColonyName).filter((name) => name.length > 0))
+      ).sort((a, b) => a.localeCompare(b, 'es'));
+
+      if (!rawState && !municipio && colonias.length === 0) {
         return {
           status: 'not_found',
-          message: `El código postal ${cp} no fue encontrado.`,
+          message: `El código postal ${cp} no fue encontrado en Postalia.`,
         };
       }
 
-      const rawState = (places[0].state ?? '').trim();
-      const colonias = Array.from(
-        new Set(
-          places
-            .map((p) => (p['place name'] ?? '').trim())
-            .filter((name) => name.length > 0)
-        )
-      ).sort((a, b) => a.localeCompare(b, 'es'));
+      const estadoNombre = rawState ? toTitleCase(rawState) : 'Ciudad De México';
+      const ciudad = toTitleCase(payload.ciudad ?? '') || municipio || estadoNombre;
+      const localidad = toTitleCase(payload.localidad ?? '') || colonias[0] || municipio;
+      const pais = toTitleCase(payload.pais ?? '') || 'México';
 
       const info: PostalCodeInfo = {
-        codigoPostal: cp,
+        codigoPostal: (payload.codigo_postal ?? payload.cp ?? cp).trim() || cp,
+        pais,
         estado: normalizeStateToBackendEnum(rawState),
-        estadoNombre: rawState || 'Ciudad de México',
-        municipio: '',
+        estadoNombre,
+        municipio,
+        ciudad,
+        localidad,
         colonias,
-        fuente: 'Zippopotam',
+        fuente: 'Postalia',
       };
 
       this.cache.set(cp, info);
       return { status: 'found', data: info };
     } catch (err) {
-      if (err instanceof HttpErrorResponse && err.status === 404) {
-        return {
-          status: 'not_found',
-          message: `El código postal ${cp} no existe en México.`,
-        };
+      if (err instanceof HttpErrorResponse) {
+        const apiMessage =
+          typeof err.error?.message === 'string' ? err.error.message.trim() : '';
+
+        if (err.status === 404) {
+          return {
+            status: 'not_found',
+            message: apiMessage || `El código postal ${cp} no existe en México.`,
+          };
+        }
+        if (err.status === 401 || err.status === 403) {
+          return {
+            status: 'error',
+            message:
+              'Postalia rechazó tu API Key (revisa postaliaApiKey en environment.ts). Puedes capturar los datos manualmente.',
+          };
+        }
+        if (err.status === 429) {
+          return {
+            status: 'error',
+            message:
+              'Se alcanzó el límite diario de consultas de Postalia. Puedes capturar los datos manualmente.',
+          };
+        }
       }
+
       return {
         status: 'error',
-        message: 'No fue posible consultar la API de código postal. Puedes capturar los datos manualmente o reintentar.',
+        message:
+          'No fue posible consultar Postalia. Puedes capturar los datos manualmente o reintentar.',
       };
     }
   }

@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import QRCode from 'qrcode';
 import { environment } from '../../../../environments/environment';
 import { ApiError } from '../../../core/models/api-error.model';
+import { AlertService } from '../../../core/services/alert.service';
 import { BackendValidators } from '../../../core/validators/backend.validators';
 import { AuthService } from '../auth.service';
 
@@ -47,7 +48,7 @@ import { AuthService } from '../auth.service';
                 <p style="margin:0 0 10px;font-size:0.86rem;font-weight:600;">
                   Escanea este código QR con Google o Microsoft Authenticator
                 </p>
-                <img [src]="qrDataUrl()" alt="QR 2FA" style="width:180px;height:180px;border-radius:10px;background:#fff;padding:8px;" />
+                <img [src]="qrDataUrl()" alt="QR 2FA" style="display:block;margin:0 auto;width:190px;height:190px;border-radius:10px;background:#fff;padding:8px;border:1px solid var(--border-dark);" />
                 @if (ch.totpSecret) {
                   <p class="mono" style="margin:10px 0 0;font-size:0.8rem;color:var(--primary-light);word-break:break-all;">
                     Clave manual: {{ ch.totpSecret }}
@@ -132,6 +133,7 @@ import { AuthService } from '../auth.service';
 export class TwoFactorComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  private readonly alert = inject(AlertService);
   readonly authService = inject(AuthService);
 
   readonly loading = signal(false);
@@ -192,7 +194,12 @@ export class TwoFactorComponent implements OnInit, OnDestroy {
 
   async submit(forceClosePreviousSession: boolean): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.loading()) return;
+    if (this.form.invalid || this.loading()) {
+      if (this.form.invalid) {
+        await this.alert.warning('Código incompleto', 'Ingresa un código numérico de 6 dígitos.');
+      }
+      return;
+    }
 
     this.loading.set(true);
     this.errorMessage.set(null);
@@ -201,15 +208,27 @@ export class TwoFactorComponent implements OnInit, OnDestroy {
     try {
       await this.authService.validate2fa(this.form.controls.otp.value, forceClosePreviousSession);
       this.sessionConflictMessage.set(null);
+      void this.alert.toast('success', 'Verificación completada. ¡Bienvenido!');
       await this.router.navigate(['/catalogo']);
     } catch (err) {
       if (err instanceof ApiError && err.kind === 'sessionConflict') {
-        this.sessionConflictMessage.set(err.message);
+        this.loading.set(false);
+        const confirmed = await this.alert.confirm({
+          icon: 'warning',
+          title: 'Sesión activa en otro dispositivo',
+          text: `${err.message} Si confirmas, tu sesión anterior quedará cerrada de inmediato.`,
+          confirmText: 'Finalizar sesión anterior e ingresar',
+          cancelText: 'Cancelar',
+        });
+        if (confirmed) {
+          await this.submit(true);
+        }
+        return;
       } else {
         this.sessionConflictMessage.set(null);
-        this.errorMessage.set(
-          err instanceof ApiError ? err.message : 'Error al validar el código 2FA.'
-        );
+        const msg = err instanceof ApiError ? err.message : 'Error al validar el código 2FA.';
+        this.errorMessage.set(msg);
+        await this.alert.error('Error de verificación', msg);
       }
     } finally {
       this.loading.set(false);
@@ -229,10 +248,11 @@ export class TwoFactorComponent implements OnInit, OnDestroy {
       const msg = await this.authService.resendEmailOtp();
       this.infoMessage.set(msg);
       this.startCooldown();
+      await this.alert.success('Código enviado', msg);
     } catch (err) {
-      this.errorMessage.set(
-        err instanceof ApiError ? err.message : 'No se pudo enviar el código por correo.'
-      );
+      const msg = err instanceof ApiError ? err.message : 'No se pudo enviar el código por correo.';
+      this.errorMessage.set(msg);
+      await this.alert.error('No se pudo enviar el código', msg);
     } finally {
       this.loading.set(false);
     }
