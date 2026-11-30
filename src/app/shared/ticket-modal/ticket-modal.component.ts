@@ -1,0 +1,92 @@
+import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, input, output } from '@angular/core';
+import { TicketResponseDto } from '../../features/purchases/purchase.service';
+
+@Component({
+  selector: 'app-ticket-modal',
+  standalone: true,
+  imports: [CommonModule, CurrencyPipe, DatePipe],
+  template: `
+    @if (ticket(); as t) {
+      <div class="modal-backdrop" role="dialog" aria-modal="true" (click)="closed.emit()">
+        <div class="modal-panel" (click)="$event.stopPropagation()">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;font-size:1.15rem;">{{ t.titulo }}</h3>
+              <span style="font-size:0.8rem;color:var(--text-secondary);">{{ t.emisor }}</span>
+            </div>
+            <button type="button" class="btn btn-outline" style="padding:6px 12px;" (click)="closed.emit()">
+              Cerrar
+            </button>
+          </div>
+          <hr style="border:0;border-top:1px solid var(--border-dark);margin:12px 0;" />
+          <dl style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0;font-size:0.88rem;">
+            <dt style="color:var(--text-secondary);">Folio</dt>
+            <dd style="margin:0;text-align:right;font-weight:700;">#{{ t.folio }}</dd>
+
+            <dt style="color:var(--text-secondary);">Estatus</dt>
+            <dd style="margin:0;text-align:right;">
+              <span class="badge badge-success">{{ t.estatus }}</span>
+            </dd>
+
+            <dt style="color:var(--text-secondary);">Producto</dt>
+            <dd style="margin:0;text-align:right;font-weight:600;">{{ t.producto }}</dd>
+
+            <dt style="color:var(--text-secondary);">Servicio</dt>
+            <dd style="margin:0;text-align:right;">{{ t.servicio }}</dd>
+
+            <dt style="color:var(--text-secondary);">Referencia / Teléfono</dt>
+            <dd class="mono" style="margin:0;text-align:right;">{{ t.referenciaOTelefono }}</dd>
+
+            <dt style="color:var(--text-secondary);">Importe</dt>
+            <dd style="margin:0;text-align:right;font-weight:700;color:var(--primary-light);">
+              {{ t.monto | currency:'MXN':'symbol':'1.2-2' }}
+            </dd>
+
+            <dt style="color:var(--text-secondary);">Cuenta</dt>
+            <dd class="mono" style="margin:0;text-align:right;">{{ t.numeroCuenta }}</dd>
+
+            <dt style="color:var(--text-secondary);">UPC</dt>
+            <dd class="mono" style="margin:0;text-align:right;">{{ t.upc }}</dd>
+
+            @if (t.numeroAutorizacion) {
+              <dt style="color:var(--text-secondary);">Autorización</dt>
+              <dd class="mono" style="margin:0;text-align:right;">{{ t.numeroAutorizacion }}</dd>
+            }
+
+            @if (t.idTransaccionProveedor) {
+              <dt style="color:var(--text-secondary);">ID Proveedor</dt>
+              <dd class="mono" style="margin:0;text-align:right;">{{ t.idTransaccionProveedor }}</dd>
+            }
+
+            @if (t.fechaOperacion) {
+              <dt style="color:var(--text-secondary);">Fecha</dt>
+              <dd style="margin:0;text-align:right;">{{ t.fechaOperacion | date:'dd/MM/yyyy HH:mm' }}</dd>
+            }
+          </dl>
+
+          @if (t.leyenda) {
+            <p style="margin:14px 0 0;font-size:0.8rem;color:var(--text-secondary);">{{ t.leyenda }}</p>
+          }
+
+          <div style="display:flex;gap:10px;margin-top:20px;">
+            <button type="button" class="btn btn-outline btn-block" (click)="imprimir()">
+              Imprimir comprobante
+            </button>
+            <button type="button" class="btn btn-primary btn-block" (click)="closed.emit()">
+              Aceptar
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  `,
+})
+export class TicketModalComponent {
+  readonly ticket = input<TicketResponseDto | null>(null);
+  readonly closed = output<void>();
+
+  imprimir(): void {
+    window.print();
+  }
+}

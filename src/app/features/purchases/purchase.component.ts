@@ -1,0 +1,348 @@
+import { CommonModule, CurrencyPipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { ApiError } from '../../core/models/api-error.model';
+import { BackendValidators } from '../../core/validators/backend.validators';
+import { TicketModalComponent } from '../../shared/ticket-modal/ticket-modal.component';
+import { AccountService } from '../accounts/account.service';
+import {
+  CatalogProduct,
+  getFixedPrice,
+  isOpenAmountProduct,
+  isReferenceProduct,
+  resolveLogoUrl,
+} from '../catalog/catalog.service';
+import { HistoryService } from '../history/history.service';
+import { PurchaseService, TicketResponseDto } from './purchase.service';
+
+@Component({
+  selector: 'app-purchase',
+  standalone: true,
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, CurrencyPipe, TicketModalComponent],
+  template: `
+    <div class="page-container" style="max-width:640px;">
+      <div style="margin-bottom:14px;">
+        <a routerLink="/catalogo">← Volver al catálogo</a>
+      </div>
+
+      @if (!product()) {
+        <div class="card" style="text-align:center;padding:36px;">
+          <h2 style="margin:0 0 8px;">Selecciona un producto primero</h2>
+          <p style="color:var(--text-secondary);margin:0 0 16px;">Elige un producto desde el catálogo para iniciar una compra.</p>
+          <a routerLink="/catalogo" class="btn btn-primary">Ir al catálogo</a>
+        </div>
+      } @else {
+        @let p = product()!;
+
+        <div class="card" style="margin-bottom:16px;display:flex;gap:14px;align-items:center;">
+          <img
+            [src]="logoUrl(p)"
+            [alt]="p.nombreProducto"
+            style="width:54px;height:54px;object-fit:contain;border-radius:12px;background:var(--surface-dark);padding:4px;"
+          />
+          <div>
+            <h1 style="margin:0;font-size:1.15rem;">{{ p.nombreProducto }}</h1>
+            <div style="color:var(--primary-light);font-size:0.85rem;">{{ p.servicio }}</div>
+            @if (p.legend) {
+              <div style="color:var(--text-secondary);font-size:0.8rem;">{{ p.legend }}</div>
+            }
+          </div>
+        </div>
+
+        @if (purchaseService.outcome(); as out) {
+          <div
+            class="alert"
+            [class.alert-success]="out.kind === 'success'"
+            [class.alert-warning]="out.kind === 'pending' || out.kind === 'timeout'"
+            [class.alert-error]="out.kind === 'rejected' || out.kind === 'communicationError'"
+            style="padding:18px;"
+          >
+            <div style="font-weight:800;font-size:1rem;margin-bottom:6px;">
+              @switch (out.kind) {
+                @case ('success') { Compra exitosa }
+                @case ('pending') { Compra pendiente de conciliación }
+                @case ('rejected') { Compra rechazada }
+                @case ('communicationError') { Error de comunicación (sin cargo) }
+                @case ('timeout') { Tiempo de espera agotado }
+              }
+            </div>
+            <p style="margin:0 0 10px;">{{ out.message }}</p>
+
+            @if (out.providerCode) {
+              <p style="margin:0 0 10px;font-size:0.82rem;">Código de proveedor: {{ out.providerCode }}</p>
+            }
+
+            @if (out.response; as r) {
+              <div style="font-size:0.85rem;margin-bottom:12px;">
+                <div>Folio: <strong>#{{ r.folioTransaccion }}</strong></div>
+                <div>UPC: <span class="mono">{{ r.upc }}</span></div>
+                @if (r.numAutorizacion) {
+                  <div>Autorización: <span class="mono">{{ r.numAutorizacion }}</span></div>
+                }
+                @if (r.nuevoSaldo !== undefined) {
+                  <div>Nuevo saldo: <strong>{{ r.nuevoSaldo | currency:'MXN':'symbol':'1.2-2' }}</strong></div>
+                }
+              </div>
+            }
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              @if (out.kind === 'timeout' || out.kind === 'pending') {
+                <button
+                  type="button"
+                  class="btn btn-warning"
+                  [disabled]="purchaseService.submitting()"
+                  (click)="verificarEstado()"
+                >
+                  @if (purchaseService.submitting()) { <span class="spinner"></span> Verificando... }
+                  @else { Verificar estado real (misma clave) }
+                </button>
+              }
+              @if (out.kind === 'success' && out.response) {
+                <button type="button" class="btn btn-primary" (click)="verComprobante(out.response.folioTransaccion)">
+                  Ver comprobante oficial
+                </button>
+                <button type="button" class="btn btn-outline" (click)="nuevaCompra()">
+                  Realizar otra compra
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        @if (purchaseService.outcome()?.kind !== 'success') {
+          <div class="card">
+            @if (accountService.selectedAccount(); as acc) {
+              <div style="display:flex;justify-content:space-between;background:var(--surface-dark);padding:12px 14px;border-radius:10px;margin-bottom:16px;font-size:0.88rem;">
+                <span>Cuenta cargo: <strong class="mono">{{ acc.numeroCuenta }}</strong></span>
+                <strong style="color:var(--primary-light);">{{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}</strong>
+              </div>
+            }
+
+            @if (balanceError(); as bErr) {
+              <div class="alert alert-error">{{ bErr }}</div>
+            }
+
+            <form [formGroup]="form" (ngSubmit)="abrirConfirmacion()" novalidate>
+              <div class="form-group">
+                <label>{{ isReference(p) || isOpenAmount(p) ? 'Número de referencia o cuenta de servicio' : 'Teléfono móvil (10 dígitos)' }}</label>
+                <input class="form-control" formControlName="telefonoOreferencia" />
+                @if (showErr('telefonoOreferencia')) {
+                  <span class="field-error">{{ errOf('telefonoOreferencia') }}</span>
+                }
+              </div>
+
+              <div class="form-group">
+                <label>{{ isOpenAmount(p) ? 'Monto a pagar (MXN)' : 'Precio fijo del producto (MXN)' }}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  class="form-control"
+                  formControlName="monto"
+                  [readonly]="!isOpenAmount(p)"
+                />
+                @if (showErr('monto')) {
+                  <span class="field-error">{{ errOf('monto') }}</span>
+                }
+              </div>
+
+              <div class="form-group">
+                <label>NIP transaccional o contraseña de autorización</label>
+                <input type="password" class="form-control" formControlName="passwordOPin" maxlength="72" />
+                @if (showErr('passwordOPin')) {
+                  <span class="field-error">{{ errOf('passwordOPin') }}</span>
+                }
+              </div>
+
+              <p class="mono" style="font-size:0.75rem;color:var(--text-secondary);margin:0 0 16px;">
+                Clave de idempotencia: {{ purchaseService.idempotencyKey() }}
+              </p>
+
+              <button
+                type="submit"
+                class="btn btn-primary btn-block"
+                [disabled]="purchaseService.submitting() || isAwaitingVerification()"
+              >
+                @if (purchaseService.submitting()) {
+                  <span class="spinner"></span> Procesando pago con GestoPago...
+                } @else if (isAwaitingVerification()) {
+                  Usa "Verificar estado real" arriba para evitar duplicados
+                } @else {
+                  Pagar ahora
+                }
+              </button>
+            </form>
+          </div>
+        }
+      }
+    </div>
+
+    @if (showConfirmModal()) {
+      <div class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-panel">
+          <h2 style="margin:0 0 12px;font-size:1.15rem;">Confirmar intención de compra</h2>
+          <p style="margin:0 0 8px;">Producto: <strong>{{ product()?.nombreProducto }}</strong></p>
+          <p style="margin:0 0 8px;">Destino: <strong class="mono">{{ form.controls.telefonoOreferencia.value }}</strong></p>
+          <p style="margin:0 0 8px;">
+            Importe:
+            <strong style="color:var(--primary-light);">
+              {{ montoEfectivo() | currency:'MXN':'symbol':'1.2-2' }}
+            </strong>
+          </p>
+          <p style="margin:0 0 20px;font-size:0.84rem;color:var(--text-secondary);">
+            Cuenta cargo: {{ accountService.selectedAccount()?.numeroCuenta }}
+          </p>
+          <div style="display:flex;gap:12px;">
+            <button type="button" class="btn btn-outline btn-block" (click)="showConfirmModal.set(false)">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-block"
+              [disabled]="purchaseService.submitting()"
+              (click)="ejecutarCompra()"
+            >
+              Confirmar pago
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <app-ticket-modal [ticket]="activeTicket()" (closed)="activeTicket.set(null)" />
+  `,
+})
+export class PurchaseComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly router = inject(Router);
+  readonly purchaseService = inject(PurchaseService);
+  readonly accountService = inject(AccountService);
+  private readonly historyService = inject(HistoryService);
+
+  readonly product = signal<CatalogProduct | null>(null);
+  readonly showConfirmModal = signal(false);
+  readonly balanceError = signal<string | null>(null);
+  readonly activeTicket = signal<TicketResponseDto | null>(null);
+
+  readonly form = this.fb.nonNullable.group({
+    telefonoOreferencia: ['', [Validators.required]],
+    monto: [''],
+    passwordOPin: ['', [Validators.required, Validators.maxLength(72)]],
+  });
+
+  ngOnInit(): void {
+    const navState = history.state as { product?: CatalogProduct } | undefined;
+    const prod = navState?.product ?? null;
+    this.product.set(prod);
+    this.purchaseService.startNewIntent();
+    void this.accountService.loadAccounts();
+
+    if (prod) {
+      const open = isOpenAmountProduct(prod);
+      const ref = isReferenceProduct(prod);
+      this.form.controls.telefonoOreferencia.setValidators([
+        BackendValidators.targetReferenceOrPhone(ref, open),
+      ]);
+      if (open) {
+        this.form.controls.monto.setValidators([BackendValidators.openAmount()]);
+      } else {
+        const fixed = getFixedPrice(prod);
+        this.form.controls.monto.setValue(fixed ? fixed.toFixed(2) : '');
+        this.form.controls.monto.clearValidators();
+      }
+      this.form.controls.telefonoOreferencia.updateValueAndValidity();
+      this.form.controls.monto.updateValueAndValidity();
+    }
+  }
+
+  isAwaitingVerification(): boolean {
+    const kind = this.purchaseService.outcome()?.kind;
+    return kind === 'timeout' || kind === 'pending';
+  }
+
+  montoEfectivo(): number {
+    const p = this.product();
+    if (!p) return 0;
+    if (isOpenAmountProduct(p)) return Number(this.form.controls.monto.value || 0);
+    return getFixedPrice(p) ?? 0;
+  }
+
+  showErr(name: 'telefonoOreferencia' | 'monto' | 'passwordOPin'): boolean {
+    const c = this.form.controls[name];
+    return c.invalid && (c.dirty || c.touched);
+  }
+
+  errOf(name: 'telefonoOreferencia' | 'monto' | 'passwordOPin'): string | null {
+    return BackendValidators.firstErrorMessage(this.form.controls[name]);
+  }
+
+  abrirConfirmacion(): void {
+    this.balanceError.set(null);
+    this.form.markAllAsTouched();
+    if (this.form.invalid || this.purchaseService.submitting()) return;
+
+    const acc = this.accountService.selectedAccount();
+    if (!acc) {
+      this.balanceError.set('No se encontró una cuenta activa para procesar la compra.');
+      return;
+    }
+    const monto = this.montoEfectivo();
+    if (monto > acc.saldo) {
+      this.balanceError.set(`Saldo insuficiente. Disponible: $${acc.saldo.toFixed(2)}.`);
+      return;
+    }
+    this.showConfirmModal.set(true);
+  }
+
+  async ejecutarCompra(): Promise<void> {
+    const p = this.product();
+    const acc = this.accountService.selectedAccount();
+    if (!p || !acc || this.purchaseService.submitting()) return;
+
+    this.showConfirmModal.set(false);
+    const open = isOpenAmountProduct(p);
+    const result = await this.purchaseService.submitPurchase({
+      numeroCuenta: acc.numeroCuenta,
+      idProducto: p.idProducto,
+      idServicio: p.idServicio,
+      telefonoOreferencia: this.form.controls.telefonoOreferencia.value.trim(),
+      monto: open ? Number(this.form.controls.monto.value) : undefined,
+      passwordOPin: this.form.controls.passwordOPin.value.trim(),
+    });
+
+    if (result?.kind === 'success') {
+      void this.accountService.loadAccounts(true);
+      void this.historyService.loadInitial(acc.numeroCuenta);
+    }
+  }
+
+  async verificarEstado(): Promise<void> {
+    const result = await this.purchaseService.verifyRealStatus();
+    const acc = this.accountService.selectedAccount();
+    if (result?.kind === 'success' && acc) {
+      void this.accountService.loadAccounts(true);
+      void this.historyService.loadInitial(acc.numeroCuenta);
+    }
+  }
+
+  async verComprobante(folio: number): Promise<void> {
+    try {
+      const ticket = await this.purchaseService.getTicket(folio);
+      this.activeTicket.set(ticket);
+    } catch (err) {
+      this.balanceError.set(
+        err instanceof ApiError ? err.message : 'No se pudo cargar el comprobante.'
+      );
+    }
+  }
+
+  nuevaCompra(): void {
+    this.form.controls.passwordOPin.reset('');
+    this.purchaseService.startNewIntent();
+    void this.router.navigate(['/catalogo']);
+  }
+
+  isOpenAmount = isOpenAmountProduct;
+  isReference = isReferenceProduct;
+  logoUrl = resolveLogoUrl;
+}

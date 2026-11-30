@@ -1,0 +1,509 @@
+import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { environment } from '../../../environments/environment';
+
+export const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+export const PASSWORD_STRENGTH_REGEX =
+  /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\-*]).*$/;
+export const PERSON_NAME_REGEX =
+  /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]+(?:\s+[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]+)*$/;
+export const CURP_REGEX = /^[A-Z]{4}\d{6}[HM][A-Z]{5}[0-9A-Z]\d$/;
+export const RFC_REGEX =
+  /^[A-ZÑ&]{3,4}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[A-Z0-9]{2}[A0-9]$/;
+export const PHONE_10_REGEX = /^\d{10}$/;
+export const MOBILE_MX_REGEX = /^[1-9]\d{9}$/;
+export const POSTAL_CODE_5_REGEX = /^\d{5}$/;
+export const PIN_4_REGEX = /^\d{4}$/;
+export const OTP_6_REGEX = /^\d{6}$/;
+export const ACCOUNT_REGEX = /^[A-Za-z0-9-]{1,50}$/;
+export const REFERENCE_REGEX = /^[A-Za-z0-9]{1,30}$/;
+export const AMOUNT_FORMAT_REGEX = /^\d{1,8}(\.\d{1,2})?$/;
+export const INCOME_FORMAT_REGEX = /^\d{1,10}(\.\d{1,2})?$/;
+export const ADDRESS_TEXT_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,#/\-\s()]+$/;
+export const MUNICIPALITY_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,'\-\s]+$/;
+export const HOUSE_NUMBER_REGEX = /^[a-zA-Z0-9\s\-/.#]+$/;
+export const OCCUPATION_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,/\-\s]+$/;
+export const UNSAFE_SEARCH_REGEX = /[<>{};]/;
+export const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+export const ESTADOS_MEXICO: readonly string[] = [
+  'AGUASCALIENTES',
+  'BAJA_CALIFORNIA',
+  'BAJA_CALIFORNIA_SUR',
+  'CAMPECHE',
+  'CHIAPAS',
+  'CHIHUAHUA',
+  'CIUDAD_DE_MEXICO',
+  'COAHUILA',
+  'COLIMA',
+  'DURANGO',
+  'ESTADO_DE_MEXICO',
+  'GUANAJUATO',
+  'GUERRERO',
+  'HIDALGO',
+  'JALISCO',
+  'MICHOACAN',
+  'MORELOS',
+  'NAYARIT',
+  'NUEVO_LEON',
+  'OAXACA',
+  'PUEBLA',
+  'QUERETARO',
+  'QUINTANA_ROO',
+  'SAN_LUIS_POTOSI',
+  'SINALOA',
+  'SONORA',
+  'TABASCO',
+  'TAMAULIPAS',
+  'TLAXCALA',
+  'VERACRUZ',
+  'YUCATAN',
+  'ZACATECAS',
+];
+
+export const SEXOS_VALIDOS: readonly string[] = ['MASCULINO', 'FEMENINO'];
+
+export const ESTADOS_CIVILES_VALIDOS: readonly string[] = [
+  'SOLTERO',
+  'CASADO',
+  'DIVORCIADO',
+  'VIUDO',
+  'UNION_LIBRE',
+];
+
+export interface PasswordChecklist {
+  lengthOk: boolean;
+  hasUpper: boolean;
+  hasLower: boolean;
+  hasDigit: boolean;
+  hasSpecial: boolean;
+  noSpaces: boolean;
+}
+
+export function evaluatePasswordChecklist(value: string): PasswordChecklist {
+  return {
+    lengthOk: value.length >= 8 && value.length <= 12,
+    hasUpper: /[A-Z]/.test(value),
+    hasLower: /[a-z]/.test(value),
+    hasDigit: /[0-9]/.test(value),
+    hasSpecial: /[@#$%^&+=!._\-*]/.test(value),
+    noSpaces: value.length > 0 && !/\s/.test(value),
+  };
+}
+
+export class BackendValidators {
+  static email(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const raw = String(control.value ?? '');
+      const v = raw.trim();
+      if (!v) return { required: 'El correo electrónico es obligatorio' };
+      if (/\s/.test(v)) return { spaces: 'El correo electrónico no puede contener espacios' };
+      if (v.length > 100) {
+        return { maxlength: 'El correo electrónico no puede exceder 100 caracteres' };
+      }
+      if (!EMAIL_REGEX.test(v)) return { email: 'Formato de correo electrónico inválido' };
+      return null;
+    };
+  }
+
+  static loginPassword(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '');
+      if (!v.trim()) return { required: 'La contraseña es obligatoria' };
+      if (v.length < 6) return { minlength: 'La contraseña debe tener al menos 6 caracteres' };
+      if (v.length > 72) return { maxlength: 'La contraseña no puede exceder 72 caracteres' };
+      return null;
+    };
+  }
+
+  static registerPassword(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '');
+      if (!v) return { required: 'La contraseña es obligatoria' };
+      if (/\s/.test(v)) return { spaces: 'La contraseña no puede contener espacios' };
+      if (v.length < 8 || v.length > 12) {
+        return { length: 'La contraseña debe tener entre 8 y 12 caracteres' };
+      }
+      if (!PASSWORD_STRENGTH_REGEX.test(v)) {
+        return {
+          strength:
+            'Debe incluir al menos una mayúscula, una minúscula, un número y un carácter especial (@#$%^&+=!._-*)',
+        };
+      }
+      return null;
+    };
+  }
+
+  static matchFields(sourceKey: string, targetKey: string, message: string): ValidatorFn {
+    return (group: AbstractControl): ValidationErrors | null => {
+      const source = group.get(sourceKey);
+      const target = group.get(targetKey);
+      if (!source || !target) return null;
+
+      const sourceVal = String(source.value ?? '');
+      const targetVal = String(target.value ?? '');
+      const existingErrors = target.errors ? { ...target.errors } : null;
+
+      if (targetVal && sourceVal !== targetVal) {
+        target.setErrors({ ...(existingErrors ?? {}), mismatch: message });
+        return { mismatch: message };
+      }
+
+      if (existingErrors && 'mismatch' in existingErrors) {
+        delete existingErrors['mismatch'];
+        target.setErrors(Object.keys(existingErrors).length > 0 ? existingErrors : null);
+      }
+      return null;
+    };
+  }
+
+  static personName(label: string, required = true): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) {
+        return required ? { required: `${label} es obligatorio` } : null;
+      }
+      if (required && v.length < 2) {
+        return { minlength: `${label} debe tener al menos 2 caracteres` };
+      }
+      if (!required && v.length < 2) {
+        return { minlength: `${label} debe tener al menos 2 caracteres si se captura` };
+      }
+      if (v.length > 50) {
+        return { maxlength: `${label} no puede exceder 50 caracteres` };
+      }
+      if (!PERSON_NAME_REGEX.test(v)) {
+        return { pattern: `${label} solo debe contener letras y espacios` };
+      }
+      return null;
+    };
+  }
+
+  static adultBirthDate(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const raw = String(control.value ?? '').trim();
+      if (!raw) return { required: 'La fecha de nacimiento es obligatoria' };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return { invalidDate: 'Formato de fecha inválido (AAAA-MM-DD)' };
+      }
+      const [year, month, day] = raw.split('-').map(Number);
+      const birth = new Date(year, month - 1, day);
+      if (
+        Number.isNaN(birth.getTime()) ||
+        birth.getFullYear() !== year ||
+        birth.getMonth() !== month - 1 ||
+        birth.getDate() !== day
+      ) {
+        return { invalidDate: 'La fecha ingresada no es válida' };
+      }
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (birth >= today) {
+        return { future: 'La fecha de nacimiento no puede ser futura' };
+      }
+      let age = today.getFullYear() - birth.getFullYear();
+      if (
+        today.getMonth() < birth.getMonth() ||
+        (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())
+      ) {
+        age--;
+      }
+      if (age < 18) return { underage: 'El cliente debe ser mayor de 18 años' };
+      if (age > 110) return { tooOld: 'Verifica tu fecha de nacimiento (edad máxima 110 años)' };
+      return null;
+    };
+  }
+
+  static curp(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim().toUpperCase();
+      if (!v) return { required: 'La CURP es obligatoria' };
+      if (v.length !== 18) return { length: 'La CURP debe contener exactamente 18 caracteres' };
+      if (!CURP_REGEX.test(v)) {
+        return { format: 'Formato oficial de CURP inválido (ej. ABCD990101HDFRRL01)' };
+      }
+      return null;
+    };
+  }
+
+  static rfc(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim().toUpperCase();
+      if (!v) return { required: 'El RFC es obligatorio' };
+      if (v.length < 12 || v.length > 13) {
+        return { length: 'El RFC debe contener 12 o 13 caracteres' };
+      }
+      if (!RFC_REGEX.test(v)) {
+        return { format: 'Formato oficial de RFC inválido (ej. ABCD990101XX1)' };
+      }
+      return null;
+    };
+  }
+
+  static phone10(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El teléfono móvil es obligatorio' };
+      if (!PHONE_10_REGEX.test(v)) {
+        return { phone: 'El teléfono debe contener exactamente 10 dígitos' };
+      }
+      if (!MOBILE_MX_REGEX.test(v)) {
+        return { phone: 'El teléfono móvil no puede iniciar con 0' };
+      }
+      return null;
+    };
+  }
+
+  static allowedValues(allowed: readonly string[], label: string): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim().toUpperCase();
+      if (!v) return { required: `${label} es obligatorio` };
+      if (!allowed.includes(v)) return { invalidOption: `Selecciona una opción válida para ${label}` };
+      return null;
+    };
+  }
+
+  static occupation(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'La ocupación es obligatoria' };
+      if (v.length < 2) return { minlength: 'La ocupación debe tener al menos 2 caracteres' };
+      if (v.length > 60) return { maxlength: 'La ocupación no puede exceder 60 caracteres' };
+      if (!OCCUPATION_REGEX.test(v)) {
+        return { pattern: 'La ocupación contiene caracteres no permitidos' };
+      }
+      return null;
+    };
+  }
+
+  static monthlyIncome(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El ingreso mensual es obligatorio' };
+      if (!INCOME_FORMAT_REGEX.test(v)) {
+        return { format: 'Ingresa un monto numérico válido con máximo 2 decimales' };
+      }
+      const n = Number(v);
+      if (Number.isNaN(n) || n < 0.01) {
+        return { min: 'El ingreso mensual debe ser mayor a $0.00' };
+      }
+      if (n > 99999999.99) {
+        return { max: 'El ingreso mensual excede el límite permitido' };
+      }
+      return null;
+    };
+  }
+
+  static street(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'La calle es obligatoria' };
+      if (v.length < 2) return { minlength: 'La calle debe tener al menos 2 caracteres' };
+      if (v.length > 100) return { maxlength: 'La calle no puede exceder 100 caracteres' };
+      if (!ADDRESS_TEXT_REGEX.test(v)) {
+        return { pattern: 'La calle contiene caracteres no permitidos' };
+      }
+      return null;
+    };
+  }
+
+  static exteriorNumber(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El número exterior es obligatorio' };
+      if (v.length > 20) return { maxlength: 'El número exterior no puede exceder 20 caracteres' };
+      if (!HOUSE_NUMBER_REGEX.test(v)) {
+        return { pattern: 'Solo se permiten letras, números y símbolos (- / . #)' };
+      }
+      return null;
+    };
+  }
+
+  static interiorNumber(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return null;
+      if (v.length > 20) return { maxlength: 'El número interior no puede exceder 20 caracteres' };
+      if (!HOUSE_NUMBER_REGEX.test(v)) {
+        return { pattern: 'Solo se permiten letras, números y símbolos (- / . #)' };
+      }
+      return null;
+    };
+  }
+
+  static colony(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'La colonia es obligatoria' };
+      if (v.length < 2) return { minlength: 'La colonia debe tener al menos 2 caracteres' };
+      if (v.length > 100) return { maxlength: 'La colonia no puede exceder 100 caracteres' };
+      if (!ADDRESS_TEXT_REGEX.test(v)) {
+        return { pattern: 'La colonia contiene caracteres no permitidos' };
+      }
+      return null;
+    };
+  }
+
+  static municipality(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El municipio o alcaldía es obligatorio' };
+      if (v.length < 2) return { minlength: 'El municipio debe tener al menos 2 caracteres' };
+      if (v.length > 100) return { maxlength: 'El municipio no puede exceder 100 caracteres' };
+      if (!MUNICIPALITY_REGEX.test(v)) {
+        return { pattern: 'El municipio solo debe contener letras, espacios y signos básicos' };
+      }
+      return null;
+    };
+  }
+
+  static postalCode(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El código postal es obligatorio' };
+      if (!POSTAL_CODE_5_REGEX.test(v)) {
+        return { cp: 'El código postal debe contener exactamente 5 dígitos numéricos' };
+      }
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1000 || n > 99999) {
+        return { cp: 'El código postal debe estar entre 01000 y 99999' };
+      }
+      return null;
+    };
+  }
+
+  static otp6(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El código OTP es obligatorio' };
+      if (!OTP_6_REGEX.test(v)) return { otp: 'Ingresa un código numérico de 6 dígitos' };
+      return null;
+    };
+  }
+
+  static pin4(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El NIP es obligatorio' };
+      if (!PIN_4_REGEX.test(v)) {
+        return { pin: 'El nuevo NIP debe tener exactamente 4 dígitos numéricos' };
+      }
+      return null;
+    };
+  }
+
+  static purchaseAuthSecret(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El NIP transaccional o contraseña es obligatorio' };
+      if (v.length < 4) {
+        return { minlength: 'Ingresa tu NIP de 4 dígitos o tu contraseña de acceso' };
+      }
+      if (v.length > 72) {
+        return { maxlength: 'No puede exceder 72 caracteres' };
+      }
+      return null;
+    };
+  }
+
+  static targetReferenceOrPhone(isReferencePayment: boolean, isOpenAmount: boolean): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'El teléfono o referencia es obligatorio' };
+      if (!REFERENCE_REGEX.test(v)) {
+        return { format: 'Solo admite letras y números sin espacios (máximo 30 caracteres)' };
+      }
+      if (!isReferencePayment && !isOpenAmount) {
+        if (!PHONE_10_REGEX.test(v)) {
+          return { phone: 'El teléfono debe contener exactamente 10 dígitos' };
+        }
+      } else if (v.length < 4) {
+        return { minlength: 'La referencia debe contener al menos 4 caracteres' };
+      }
+      return null;
+    };
+  }
+
+  static openAmount(getAvailableBalance?: () => number | null): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return { required: 'Este servicio requiere indicar el monto a pagar' };
+      if (!AMOUNT_FORMAT_REGEX.test(v)) {
+        return { format: 'El monto admite máximo 8 enteros y 2 decimales' };
+      }
+      const n = Number(v);
+      if (Number.isNaN(n) || n < environment.minOpenAmount || n > environment.maxOpenAmount) {
+        return {
+          range: `El monto debe estar entre $${environment.minOpenAmount.toFixed(2)} y $${environment.maxOpenAmount.toFixed(2)}`,
+        };
+      }
+      if (getAvailableBalance) {
+        const balance = getAvailableBalance();
+        if (balance !== null && n > balance) {
+          return {
+            insufficientFunds: `Saldo insuficiente. Disponible: $${balance.toFixed(2)}`,
+          };
+        }
+      }
+      return null;
+    };
+  }
+
+  static safeSearch(maxLength = 80): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '');
+      if (v.length > maxLength) {
+        return { maxlength: `La búsqueda no puede exceder ${maxLength} caracteres` };
+      }
+      if (UNSAFE_SEARCH_REGEX.test(v)) {
+        return { unsafe: 'No se permiten los caracteres < > { } ; en la búsqueda' };
+      }
+      return null;
+    };
+  }
+
+  static optionalNonNegativeAmount(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const v = String(control.value ?? '').trim();
+      if (!v) return null;
+      if (!AMOUNT_FORMAT_REGEX.test(v)) {
+        return { format: 'Ingresa un monto válido (máximo 2 decimales, sin signos negativos)' };
+      }
+      return null;
+    };
+  }
+
+  static amountRange(minKey: string, maxKey: string): ValidatorFn {
+    return (group: AbstractControl): ValidationErrors | null => {
+      const minRaw = String(group.get(minKey)?.value ?? '').trim();
+      const maxRaw = String(group.get(maxKey)?.value ?? '').trim();
+      if (!minRaw || !maxRaw) return null;
+      const minVal = Number(minRaw);
+      const maxVal = Number(maxRaw);
+      if (!Number.isNaN(minVal) && !Number.isNaN(maxVal) && minVal > maxVal) {
+        return { range: 'El monto mínimo no puede ser mayor al monto máximo' };
+      }
+      return null;
+    };
+  }
+
+  static firstErrorMessage(control: AbstractControl | null): string | null {
+    if (!control || !control.errors) return null;
+    const firstVal = Object.values(control.errors)[0];
+    if (typeof firstVal === 'string') return firstVal;
+    if (control.errors['required']) return 'Este campo es obligatorio';
+    if (control.errors['minlength']) {
+      return `Mínimo ${control.errors['minlength'].requiredLength} caracteres`;
+    }
+    if (control.errors['maxlength']) {
+      return `Máximo ${control.errors['maxlength'].requiredLength} caracteres`;
+    }
+    if (control.errors['min']) {
+      return `El valor mínimo permitido es ${control.errors['min'].min}`;
+    }
+    if (control.errors['max']) {
+      return `El valor máximo permitido es ${control.errors['max'].max}`;
+    }
+    return 'Valor inválido';
+  }
+}
