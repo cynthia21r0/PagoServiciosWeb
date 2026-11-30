@@ -59,7 +59,7 @@ import {
             <input
               type="search"
               class="form-control"
-              maxlength="80"
+              maxlength="30"
               placeholder="Buscar por nombre, servicio o descripción (ej. Telcel, CFE)..."
               [formControl]="searchControl"
               (input)="onSearchInput()"

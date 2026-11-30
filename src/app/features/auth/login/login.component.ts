@@ -65,7 +65,7 @@ import { AuthService } from '../auth.service';
               <input
                 id="correo"
                 type="email"
-                maxlength="100"
+                maxlength="50"
                 class="form-control"
                 formControlName="correo"
                 autocomplete="email"
@@ -85,7 +85,7 @@ import { AuthService } from '../auth.service';
                 <input
                   id="password"
                   [type]="showPassword() ? 'text' : 'password'"
-                  maxlength="72"
+                  maxlength="30"
                   class="form-control"
                   formControlName="password"
                   autocomplete="current-password"

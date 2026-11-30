@@ -213,12 +213,12 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-nombre"
                   type="text"
-                  maxlength="50"
+                  maxlength="30"
                   autocomplete="given-name"
                   formControlName="nombre"
                   placeholder="Ej. Ana"
                   (focus)="focusedField.set('nombre')"
-                  (input)="onLettersOnlyTitleCase('nombre', 50, $event)"
+                  (input)="onLettersOnlyTitleCase('nombre', 30, $event)"
                   (blur)="onTitleCaseBlur('nombre')"
                   [class]="inputClass('nombre')"
                 />
@@ -241,12 +241,12 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-segundo-nombre"
                   type="text"
-                  maxlength="50"
+                  maxlength="30"
                   autocomplete="additional-name"
                   formControlName="segundoNombre"
                   placeholder="Ej. María"
                   (focus)="focusedField.set('segundoNombre')"
-                  (input)="onLettersOnlyTitleCase('segundoNombre', 50, $event)"
+                  (input)="onLettersOnlyTitleCase('segundoNombre', 30, $event)"
                   (blur)="onTitleCaseBlur('segundoNombre')"
                   [class]="inputClass('segundoNombre', true)"
                 />
@@ -269,12 +269,12 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-paterno"
                   type="text"
-                  maxlength="50"
+                  maxlength="30"
                   autocomplete="family-name"
                   formControlName="apellidoPaterno"
                   placeholder="Ej. García"
                   (focus)="focusedField.set('apellidoPaterno')"
-                  (input)="onLettersOnlyTitleCase('apellidoPaterno', 50, $event)"
+                  (input)="onLettersOnlyTitleCase('apellidoPaterno', 30, $event)"
                   (blur)="onTitleCaseBlur('apellidoPaterno')"
                   [class]="inputClass('apellidoPaterno')"
                 />
@@ -297,11 +297,11 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-materno"
                   type="text"
-                  maxlength="50"
+                  maxlength="30"
                   formControlName="apellidoMaterno"
                   placeholder="Ej. López"
                   (focus)="focusedField.set('apellidoMaterno')"
-                  (input)="onLettersOnlyTitleCase('apellidoMaterno', 50, $event)"
+                  (input)="onLettersOnlyTitleCase('apellidoMaterno', 30, $event)"
                   (blur)="onTitleCaseBlur('apellidoMaterno')"
                   [class]="inputClass('apellidoMaterno')"
                 />
@@ -436,7 +436,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-ocupacion"
                   type="text"
-                  maxlength="60"
+                  maxlength="30"
                   formControlName="ocupacion"
                   placeholder="Ej. Ingeniero Civil"
                   (focus)="focusedField.set('ocupacion')"
@@ -567,11 +567,11 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-pais"
                   type="text"
-                  maxlength="60"
+                  maxlength="30"
                   formControlName="pais"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('pais')"
-                  (input)="onLettersOnlyTitleCase('pais', 60, $event)"
+                  (input)="onLettersOnlyTitleCase('pais', 30, $event)"
                   (blur)="onTitleCaseBlur('pais')"
                   [class]="inputClass('pais', true)"
                 />
@@ -600,7 +600,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-ciudad"
                   type="text"
-                  maxlength="100"
+                  maxlength="40"
                   formControlName="ciudad"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('ciudad')"
@@ -617,7 +617,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-municipio"
                   type="text"
-                  maxlength="100"
+                  maxlength="40"
                   formControlName="municipio"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('municipio')"
@@ -644,7 +644,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-localidad"
                   type="text"
-                  maxlength="100"
+                  maxlength="40"
                   formControlName="localidad"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('localidad')"
@@ -678,7 +678,7 @@ function computeMaxAdultBirthDate(): string {
                     <input
                       id="reg-colonia"
                       type="text"
-                      maxlength="100"
+                      maxlength="40"
                       formControlName="colonia"
                       placeholder="Ej. Juárez"
                       (focus)="focusedField.set('colonia')"
@@ -716,7 +716,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-calle"
                   type="text"
-                  maxlength="100"
+                  maxlength="40"
                   autocomplete="street-address"
                   formControlName="calle"
                   placeholder="Ej. Av. Paseo De La Reforma"
@@ -745,11 +745,11 @@ function computeMaxAdultBirthDate(): string {
                   id="reg-num-ext"
                   type="text"
                   inputmode="numeric"
-                  maxlength="20"
+                  maxlength="10"
                   formControlName="numeroExterior"
                   placeholder="Ej. 222"
                   (focus)="focusedField.set('numeroExterior')"
-                  (input)="onDigitsOnly('numeroExterior', 20, $event)"
+                  (input)="onDigitsOnly('numeroExterior', 10, $event)"
                   (blur)="onTrimBlur('numeroExterior')"
                   [class]="inputClass('numeroExterior') + ' font-mono'"
                 />
@@ -773,11 +773,11 @@ function computeMaxAdultBirthDate(): string {
                   id="reg-num-int"
                   type="text"
                   inputmode="numeric"
-                  maxlength="20"
+                  maxlength="10"
                   formControlName="numeroInterior"
                   placeholder="Ej. 4"
                   (focus)="focusedField.set('numeroInterior')"
-                  (input)="onDigitsOnly('numeroInterior', 20, $event)"
+                  (input)="onDigitsOnly('numeroInterior', 10, $event)"
                   (blur)="onTrimBlur('numeroInterior')"
                   [class]="inputClass('numeroInterior', true) + ' font-mono'"
                 />
@@ -815,7 +815,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-correo"
                   type="email"
-                  maxlength="100"
+                  maxlength="50"
                   autocomplete="email"
                   formControlName="correo"
                   placeholder="usuario@correo.com"
@@ -1319,7 +1319,7 @@ export class RegisterComponent {
     const input = event.target as HTMLInputElement;
     const stripped = input.value
       .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,/\-\s]/g, '')
-      .slice(0, 60);
+      .slice(0, 30);
     const formatted = toTitleCase(stripped, false);
     this.applySanitizedValue(input, 'ocupacion', formatted);
   }
@@ -1328,7 +1328,7 @@ export class RegisterComponent {
     const input = event.target as HTMLInputElement;
     const stripped = input.value
       .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,'\-\s]/g, '')
-      .slice(0, 100);
+      .slice(0, 40);
     const formatted = toTitleCase(stripped, false);
     this.applySanitizedValue(input, controlName, formatted);
   }
@@ -1340,7 +1340,7 @@ export class RegisterComponent {
     const input = event.target as HTMLInputElement;
     const stripped = input.value
       .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,#/\-\s()]/g, '')
-      .slice(0, 100);
+      .slice(0, 40);
     const formatted = toTitleCase(stripped, false);
     this.applySanitizedValue(input, controlName, formatted);
   }

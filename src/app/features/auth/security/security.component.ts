@@ -92,7 +92,7 @@ import { AuthService } from '../auth.service';
               <input
                 id="sec-pass"
                 [type]="showPassword() ? 'text' : 'password'"
-                maxlength="72"
+                maxlength="30"
                 class="form-control"
                 formControlName="password"
                 placeholder="Tu contraseña actual"
