@@ -10,12 +10,33 @@ import {
 import { generateUuidV4 } from '../security/token-storage.service';
 
 describe('BackendValidators (paridad 1:1 con Spring Boot)', () => {
-  it('valida correos electronicos (formato, espacios y longitud)', () => {
-    const ctrl = new FormControl('ana@correo.com', [BackendValidators.email()]);
+  it('valida correos electronicos (formato, dominios permitidos, espacios y longitud)', () => {
+    const ctrl = new FormControl('ana@gmail.com', [BackendValidators.email()]);
     expect(ctrl.valid).toBeTrue();
+    ctrl.setValue('ana@hotmail.com');
+    expect(ctrl.valid).toBeTrue();
+    ctrl.setValue('ana@outlook.com');
+    expect(ctrl.valid).toBeTrue();
+    ctrl.setValue('ana@hotmail.mx');
+    expect(ctrl.valid).toBeTrue();
+    ctrl.setValue('ana@outlook.com.mx');
+    expect(ctrl.valid).toBeTrue();
+    ctrl.setValue('ANA@GMAIL.MX');
+    expect(ctrl.valid).toBeTrue();
+
     ctrl.setValue('invalido');
     expect(ctrl.valid).toBeFalse();
-    ctrl.setValue('ana @correo.com');
+    ctrl.setValue('ana @gmail.com');
+    expect(ctrl.valid).toBeFalse();
+    ctrl.setValue('ana@gmail.commm');
+    expect(ctrl.valid).toBeFalse();
+    ctrl.setValue('ana@hotmail.comm');
+    expect(ctrl.valid).toBeFalse();
+    ctrl.setValue('ana@outlook.es');
+    expect(ctrl.valid).toBeFalse();
+    ctrl.setValue('ana@yahoo.com');
+    expect(ctrl.valid).toBeFalse();
+    ctrl.setValue('ana@correo.com');
     expect(ctrl.valid).toBeFalse();
   });
 

@@ -10,6 +10,7 @@ import { ThemeService } from '../../../core/services/theme.service';
 import {
   BackendValidators,
   CURP_REGEX,
+  EMAIL_FORMAT_REGEX,
   EMAIL_REGEX,
   ESTADOS_CIVILES_VALIDOS,
   ESTADOS_MEXICO,
@@ -818,7 +819,7 @@ function computeMaxAdultBirthDate(): string {
                   maxlength="50"
                   autocomplete="email"
                   formControlName="correo"
-                  placeholder="usuario@correo.com"
+                  placeholder="usuario@gmail.com"
                   (focus)="focusedField.set('correo')"
                   (input)="onCorreoInput($event)"
                   (blur)="verificarDisponibilidadCorreo()"
@@ -1257,7 +1258,11 @@ export class RegisterComponent {
 
       case 'correo': {
         const rules: ValidationRuleItem[] = [
-          { label: 'Formato de correo válido', met: EMAIL_REGEX.test(v) && v.length <= 100 },
+          { label: 'Formato de correo válido', met: EMAIL_FORMAT_REGEX.test(v) && v.length <= 100 },
+          {
+            label: 'Dominio Gmail, Hotmail u Outlook (.com, .mx o .com.mx)',
+            met: EMAIL_REGEX.test(v),
+          },
           { label: 'Sin espacios', met: v.length > 0 && !/\s/.test(raw) },
         ];
         if (this.emailAvailable() === true) {

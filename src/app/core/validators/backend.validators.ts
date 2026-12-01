@@ -1,7 +1,9 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 
-export const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+export const EMAIL_FORMAT_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+export const EMAIL_REGEX =
+  /^[A-Za-z0-9._%+-]+@(?:gmail|hotmail|outlook)\.(?:com|mx|com\.mx)$/i;
 export const PASSWORD_STRENGTH_REGEX =
   /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\-*]).*$/;
 export const PERSON_NAME_REGEX =
@@ -140,7 +142,13 @@ export class BackendValidators {
       if (v.length > 100) {
         return { maxlength: 'El correo electrónico no puede exceder 100 caracteres' };
       }
-      if (!EMAIL_REGEX.test(v)) return { email: 'Formato de correo electrónico inválido' };
+      if (!EMAIL_FORMAT_REGEX.test(v)) return { email: 'Formato de correo electrónico inválido' };
+      if (!EMAIL_REGEX.test(v)) {
+        return {
+          emailDomain:
+            'Solo se permiten correos Gmail, Hotmail u Outlook terminados en .com, .mx o .com.mx',
+        };
+      }
       return null;
     };
   }

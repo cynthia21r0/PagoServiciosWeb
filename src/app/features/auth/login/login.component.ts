@@ -69,7 +69,7 @@ import { AuthService } from '../auth.service';
                 class="form-control"
                 formControlName="correo"
                 autocomplete="email"
-                placeholder="usuario@correo.com"
+                placeholder="usuario@gmail.com"
                 (blur)="trimCorreo()"
                 [class.is-invalid]="showError('correo')"
                 [class.is-valid]="showValid('correo')"
