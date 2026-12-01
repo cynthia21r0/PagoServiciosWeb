@@ -201,6 +201,40 @@ export class AuthService {
     };
   }
 
+  async checkCurpAvailable(curp: string): Promise<{ disponible: boolean; mensaje: string }> {
+    const curpClean = curp.trim().toUpperCase();
+    const res = await firstValueFrom(
+      this.http.get<Record<string, unknown>>(
+        `${this.baseUrl}${API_ENDPOINTS.auth.checkCurp}`,
+        {
+          params: { curp: curpClean },
+          context: new HttpContext().set(SKIP_AUTH, true),
+        }
+      )
+    );
+    return {
+      disponible: res['disponible'] === true,
+      mensaje: String(res['mensaje'] ?? ''),
+    };
+  }
+
+  async checkRfcAvailable(rfc: string): Promise<{ disponible: boolean; mensaje: string }> {
+    const rfcClean = rfc.trim().toUpperCase();
+    const res = await firstValueFrom(
+      this.http.get<Record<string, unknown>>(
+        `${this.baseUrl}${API_ENDPOINTS.auth.checkRfc}`,
+        {
+          params: { rfc: rfcClean },
+          context: new HttpContext().set(SKIP_AUTH, true),
+        }
+      )
+    );
+    return {
+      disponible: res['disponible'] === true,
+      mensaje: String(res['mensaje'] ?? ''),
+    };
+  }
+
   async requestPinOtp(): Promise<string> {
     const res = await firstValueFrom(
       this.http.post<Record<string, unknown>>(

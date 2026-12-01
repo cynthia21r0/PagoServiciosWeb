@@ -93,6 +93,43 @@ const FIELD_LABELS: Record<RegisterControlName, string> = {
   confirmPassword: 'Confirmar contraseña',
 };
 
+const STEP_1_FIELDS: readonly RegisterControlName[] = [
+  'nombre',
+  'segundoNombre',
+  'apellidoPaterno',
+  'apellidoMaterno',
+  'fechaNacimiento',
+  'sexo',
+  'curp',
+  'rfc',
+  'estadoCivil',
+  'ocupacion',
+  'ingresoMensual',
+];
+
+const STEP_2_FIELDS: readonly RegisterControlName[] = [
+  'codigoPostal',
+  'estado',
+  'municipio',
+  'colonia',
+  'calle',
+  'numeroExterior',
+  'numeroInterior',
+];
+
+const STEP_3_FIELDS: readonly RegisterControlName[] = [
+  'correo',
+  'telefono',
+  'password',
+  'confirmPassword',
+];
+
+const REGISTER_STEPS: readonly { step: 1 | 2 | 3; title: string; subtitle: string; icon: 'user' | 'map-pin' | 'lock' }[] = [
+  { step: 1, title: 'Datos personales', subtitle: 'Identidad e ingresos', icon: 'user' },
+  { step: 2, title: 'Domicilio', subtitle: 'Código postal y dirección', icon: 'map-pin' },
+  { step: 3, title: 'Contacto y seguridad', subtitle: 'Correo, teléfono y contraseña', icon: 'lock' },
+];
+
 const REQUIRED_SUMMARY_ORDER: readonly RegisterControlName[] = [
   'nombre',
   'apellidoPaterno',
@@ -169,10 +206,59 @@ function computeMaxAdultBirthDate(): string {
         <div class="mb-6">
           <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">Crear cuenta</h1>
           <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Completa tus datos tal como aparecen en tu identificación oficial. El botón de registro
-            se habilitará cuando todos los campos cumplan sus validaciones.
+            Completa tu registro en 3 pasos sencillos. Cada sección valida tus datos antes de avanzar.
           </p>
         </div>
+
+        <!-- Indicador de pasos -->
+        <nav aria-label="Pasos del registro" class="mb-6">
+          <ol class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            @for (item of steps; track item.step) {
+              <li>
+                <button
+                  type="button"
+                  (click)="irAPaso(item.step)"
+                  [disabled]="item.step > currentStep() && !canNavigateToStep(item.step)"
+                  class="flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-55"
+                  [class.border-violet-600]="currentStep() === item.step"
+                  [class.bg-violet-50]="currentStep() === item.step"
+                  [class.dark:border-violet-500]="currentStep() === item.step"
+                  [class.dark:bg-violet-950/50]="currentStep() === item.step"
+                  [class.border-emerald-400]="currentStep() > item.step && isStepComplete(item.step)"
+                  [class.bg-white]="currentStep() !== item.step"
+                  [class.border-zinc-200]="currentStep() < item.step || (currentStep() > item.step && !isStepComplete(item.step))"
+                  [class.dark:bg-[#1c1829]]="currentStep() !== item.step"
+                  [class.dark:border-[#2f2942]]="currentStep() < item.step || (currentStep() > item.step && !isStepComplete(item.step))"
+                >
+                  <span
+                    class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                    [class.bg-violet-800]="currentStep() === item.step"
+                    [class.text-white]="currentStep() === item.step || (currentStep() > item.step && isStepComplete(item.step))"
+                    [class.bg-emerald-600]="currentStep() > item.step && isStepComplete(item.step)"
+                    [class.bg-zinc-200]="currentStep() < item.step || (currentStep() > item.step && !isStepComplete(item.step))"
+                    [class.text-zinc-600]="currentStep() < item.step || (currentStep() > item.step && !isStepComplete(item.step))"
+                    [class.dark:bg-[#2f2942]]="currentStep() < item.step || (currentStep() > item.step && !isStepComplete(item.step))"
+                    [class.dark:text-zinc-300]="currentStep() < item.step || (currentStep() > item.step && !isStepComplete(item.step))"
+                  >
+                    @if (currentStep() > item.step && isStepComplete(item.step)) {
+                      <app-icon name="check" [size]="16" />
+                    } @else {
+                      {{ item.step }}
+                    }
+                  </span>
+                  <div class="min-w-0 leading-tight">
+                    <div class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                      {{ item.title }}
+                    </div>
+                    <div class="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                      {{ item.subtitle }}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            }
+          </ol>
+        </nav>
 
         @if (errorMessage(); as err) {
           <div class="alert alert-error">
@@ -192,6 +278,7 @@ function computeMaxAdultBirthDate(): string {
           class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-[#2f2942] dark:border-[#2f2942] dark:bg-[#1c1829]"
         >
           <!-- 1. Datos personales -->
+          @if (currentStep() === 1) {
           <section class="p-5 sm:p-7">
             <div class="mb-5 flex items-baseline justify-between gap-2">
               <div>
@@ -370,9 +457,12 @@ function computeMaxAdultBirthDate(): string {
                   placeholder="ABCD990101HDFRRL01"
                   (focus)="focusedField.set('curp')"
                   (input)="onUppercaseAlnum('curp', 18, $event)"
-                  (blur)="onTrimBlur('curp')"
+                  (blur)="verificarDisponibilidadCurp()"
                   [class]="inputClass('curp') + ' font-mono uppercase'"
                 />
+                @if (checkingCurp()) {
+                  <p class="mt-1.5 text-xs text-violet-700 dark:text-violet-400">Verificando disponibilidad de CURP...</p>
+                }
                 @if (shouldShowRules('curp')) {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('curp'); track rule.label) {
@@ -397,9 +487,12 @@ function computeMaxAdultBirthDate(): string {
                   placeholder="ABCD990101XX1"
                   (focus)="focusedField.set('rfc')"
                   (input)="onUppercaseRfc($event)"
-                  (blur)="onTrimBlur('rfc')"
+                  (blur)="verificarDisponibilidadRfc()"
                   [class]="inputClass('rfc') + ' font-mono uppercase'"
                 />
+                @if (checkingRfc()) {
+                  <p class="mt-1.5 text-xs text-violet-700 dark:text-violet-400">Verificando disponibilidad de RFC...</p>
+                }
                 @if (shouldShowRules('rfc')) {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('rfc'); track rule.label) {
@@ -486,8 +579,10 @@ function computeMaxAdultBirthDate(): string {
               </div>
             </div>
           </section>
+          }
 
           <!-- 2. Domicilio -->
+          @if (currentStep() === 2) {
           <section class="p-5 sm:p-7">
             <div class="mb-5">
               <h2 class="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
@@ -505,35 +600,20 @@ function computeMaxAdultBirthDate(): string {
                 <label for="reg-cp" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Código postal *
                 </label>
-                <div class="flex gap-2">
-                  <input
-                    id="reg-cp"
-                    type="text"
-                    inputmode="numeric"
-                    maxlength="5"
-                    autocomplete="postal-code"
-                    formControlName="codigoPostal"
-                    placeholder="Ej. 06600"
-                    (focus)="focusedField.set('codigoPostal')"
-                    (input)="onCodigoPostalInput($event)"
-                    (change)="onCodigoPostalInput($event)"
-                    (blur)="onTrimBlur('codigoPostal')"
-                    [class]="inputClass('codigoPostal') + ' font-mono'"
-                  />
-                  <button
-                    type="button"
-                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300 dark:hover:bg-violet-900/60"
-                    [disabled]="cpLoading() || form.controls.codigoPostal.value.length !== 5"
-                    (click)="buscarCodigoPostal(true)"
-                  >
-                    <app-icon name="search" [size]="16" />
-                    @if (cpLoading()) {
-                      <span>Buscando...</span>
-                    } @else {
-                      <span>Buscar CP</span>
-                    }
-                  </button>
-                </div>
+                <input
+                  id="reg-cp"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="5"
+                  autocomplete="postal-code"
+                  formControlName="codigoPostal"
+                  placeholder="Ej. 06600"
+                  (focus)="focusedField.set('codigoPostal')"
+                  (input)="onCodigoPostalInput($event)"
+                  (change)="onCodigoPostalInput($event)"
+                  (blur)="onTrimBlur('codigoPostal')"
+                  [class]="inputClass('codigoPostal') + ' font-mono'"
+                />
 
                 @if (cpLoading()) {
                   <p class="mt-1.5 text-sm text-violet-700 dark:text-violet-400">Consultando código postal en Postalia...</p>
@@ -568,11 +648,11 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-pais"
                   type="text"
-                  maxlength="30"
+                  maxlength="50"
                   formControlName="pais"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('pais')"
-                  (input)="onLettersOnlyTitleCase('pais', 30, $event)"
+                  (input)="onLettersOnlyTitleCase('pais', 50, $event)"
                   (blur)="onTitleCaseBlur('pais')"
                   [class]="inputClass('pais', true)"
                 />
@@ -601,7 +681,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-ciudad"
                   type="text"
-                  maxlength="40"
+                  maxlength="50"
                   formControlName="ciudad"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('ciudad')"
@@ -618,7 +698,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-municipio"
                   type="text"
-                  maxlength="40"
+                  maxlength="50"
                   formControlName="municipio"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('municipio')"
@@ -645,7 +725,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-localidad"
                   type="text"
-                  maxlength="40"
+                  maxlength="50"
                   formControlName="localidad"
                   placeholder="Se autocompleta con el CP"
                   (focus)="focusedField.set('localidad')"
@@ -679,7 +759,7 @@ function computeMaxAdultBirthDate(): string {
                     <input
                       id="reg-colonia"
                       type="text"
-                      maxlength="40"
+                      maxlength="50"
                       formControlName="colonia"
                       placeholder="Ej. Juárez"
                       (focus)="focusedField.set('colonia')"
@@ -717,7 +797,7 @@ function computeMaxAdultBirthDate(): string {
                 <input
                   id="reg-calle"
                   type="text"
-                  maxlength="40"
+                  maxlength="50"
                   autocomplete="street-address"
                   formControlName="calle"
                   placeholder="Ej. Av. Paseo De La Reforma"
@@ -795,8 +875,10 @@ function computeMaxAdultBirthDate(): string {
               </div>
             </div>
           </section>
+          }
 
           <!-- 3. Contacto y contraseña -->
+          @if (currentStep() === 3) {
           <section class="p-5 sm:p-7">
             <div class="mb-5">
               <h2 class="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
@@ -933,36 +1015,70 @@ function computeMaxAdultBirthDate(): string {
               </div>
             </div>
           </section>
+          }
 
-          <!-- Resumen de faltantes y botón -->
+          <!-- Resumen de faltantes del paso actual y navegación -->
           <section class="bg-zinc-50/70 p-5 sm:p-7 dark:bg-[#14111f]">
-            @if (pendingFields().length > 0) {
+            @if (pendingFieldsCurrentStep().length > 0) {
               <div
                 class="mb-4 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-3 text-sm text-zinc-700 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-zinc-300"
               >
                 <div class="font-semibold text-violet-900 dark:text-violet-300">
-                  Faltan {{ pendingFields().length }}
-                  {{ pendingFields().length === 1 ? 'campo por completar o corregir' : 'campos por completar o corregir' }}:
+                  Paso {{ currentStep() }} de 3 — Faltan {{ pendingFieldsCurrentStep().length }}
+                  {{ pendingFieldsCurrentStep().length === 1 ? 'campo por completar o corregir' : 'campos por completar o corregir' }}:
                 </div>
                 <p class="mt-1 leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {{ pendingFields().join(', ') }}
+                  {{ pendingFieldsCurrentStep().join(', ') }}
                 </p>
               </div>
             }
 
-            <button
-              type="submit"
-              class="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-800 px-5 py-3 text-base font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 dark:bg-violet-600 dark:hover:bg-violet-700 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
-              [disabled]="!canSubmit()"
-            >
-              @if (loading()) {
-                <span class="spinner"></span>
-                <span>Creando cuenta...</span>
+            <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+              @if (currentStep() > 1) {
+                <button
+                  type="button"
+                  class="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 dark:border-[#3a3352] dark:bg-[#1c1829] dark:text-zinc-200 dark:hover:bg-[#261f3d]"
+                  [disabled]="loading()"
+                  (click)="pasoAnterior()"
+                >
+                  <app-icon name="arrow-left" [size]="18" />
+                  <span>Anterior</span>
+                </button>
               } @else {
-                <app-icon name="user-plus" [size]="19" />
-                <span>Crear cuenta</span>
+                <div></div>
               }
-            </button>
+
+              @if (currentStep() < 3) {
+                <button
+                  type="button"
+                  class="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-800 px-6 py-3 text-base font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 dark:bg-violet-600 dark:hover:bg-violet-700 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
+                  [disabled]="!canAdvanceCurrentStep()"
+                  (click)="siguientePaso()"
+                >
+                  @if (checkingCurp() || checkingRfc() || cpLoading()) {
+                    <span class="spinner"></span>
+                    <span>Validando...</span>
+                  } @else {
+                    <span>{{ currentStep() === 1 ? 'Siguiente: Domicilio' : 'Siguiente: Contacto y seguridad' }}</span>
+                    <app-icon name="arrow-left" [size]="18" class="rotate-180" />
+                  }
+                </button>
+              } @else {
+                <button
+                  type="submit"
+                  class="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-800 px-6 py-3 text-base font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 dark:bg-violet-600 dark:hover:bg-violet-700 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
+                  [disabled]="!canSubmit()"
+                >
+                  @if (loading() || checkingEmail()) {
+                    <span class="spinner"></span>
+                    <span>{{ checkingEmail() ? 'Verificando correo...' : 'Creando cuenta...' }}</span>
+                  } @else {
+                    <app-icon name="user-plus" [size]="19" />
+                    <span>Crear cuenta</span>
+                  }
+                </button>
+              }
+            </div>
           </section>
         </form>
       </main>
@@ -980,9 +1096,11 @@ export class RegisterComponent {
 
   readonly estados = ESTADOS_MEXICO;
   readonly rangosIngreso = RANGOS_INGRESO_MENSUAL;
+  readonly steps = REGISTER_STEPS;
   readonly maxBirthDate = computeMaxAdultBirthDate();
   readonly manualColoniaValue = MANUAL_COLONIA_OPTION;
 
+  readonly currentStep = signal<1 | 2 | 3>(1);
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
@@ -995,6 +1113,14 @@ export class RegisterComponent {
   readonly coloniasDisponibles = signal<string[]>([]);
   readonly usarColoniaManual = signal(false);
   private lastLookedUpCp = '';
+
+  readonly checkingCurp = signal(false);
+  readonly curpAvailable = signal<boolean | null>(null);
+  private lastCheckedCurp = '';
+
+  readonly checkingRfc = signal(false);
+  readonly rfcAvailable = signal<boolean | null>(null);
+  private lastCheckedRfc = '';
 
   readonly checkingEmail = signal(false);
   readonly emailAvailable = signal<boolean | null>(null);
@@ -1064,13 +1190,41 @@ export class RegisterComponent {
     return missing;
   });
 
+  readonly pendingFieldsCurrentStep = computed(() => {
+    this.formTick();
+    return this.getMissingForStep(this.currentStep());
+  });
+
+  readonly canAdvanceCurrentStep = computed(() => {
+    this.formTick();
+    const step = this.currentStep();
+    if (this.loading()) return false;
+    if (step === 1) {
+      return (
+        this.getMissingForStep(1).length === 0 &&
+        !this.checkingCurp() &&
+        !this.checkingRfc() &&
+        this.curpAvailable() !== false &&
+        this.rfcAvailable() !== false
+      );
+    }
+    if (step === 2) {
+      return this.getMissingForStep(2).length === 0 && !this.cpLoading();
+    }
+    return false;
+  });
+
   readonly canSubmit = computed(() => {
     this.formTick();
     return (
       this.form.valid &&
       !this.loading() &&
       !this.cpLoading() &&
+      !this.checkingCurp() &&
+      !this.checkingRfc() &&
       !this.checkingEmail() &&
+      this.curpAvailable() !== false &&
+      this.rfcAvailable() !== false &&
       this.emailAvailable() !== false
     );
   });
@@ -1099,7 +1253,11 @@ export class RegisterComponent {
       return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-500/70`;
     }
     if (c.valid && (c.dirty || c.touched) && hasVal) {
-      if (name === 'correo' && this.emailAvailable() === false) {
+      if (
+        (name === 'correo' && this.emailAvailable() === false) ||
+        (name === 'curp' && this.curpAvailable() === false) ||
+        (name === 'rfc' && this.rfcAvailable() === false)
+      ) {
         return `${base} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-500/70`;
       }
       return `${base} border-emerald-500 focus:border-violet-700 focus:ring-violet-700/15 dark:border-emerald-500/70`;
@@ -1161,17 +1319,37 @@ export class RegisterComponent {
           { label: 'Mayor de 18 años', met: v.length > 0 && !ctrl.hasError('underage') && !ctrl.hasError('tooOld') && ctrl.valid },
         ];
 
-      case 'curp':
-        return [
+      case 'curp': {
+        const rules: ValidationRuleItem[] = [
           { label: `Exactamente 18 caracteres (${v.length}/18)`, met: v.length === 18 },
           { label: 'Formato oficial RENAPO', met: CURP_REGEX.test(v.toUpperCase()) },
         ];
+        if (this.curpAvailable() === true) {
+          rules.push({ label: 'CURP disponible', met: true });
+        } else if (this.curpAvailable() === false || ctrl.hasError('curpTaken')) {
+          rules.push({
+            label: String(ctrl.errors?.['curpTaken'] ?? 'Ya existe una cuenta registrada con esta CURP'),
+            met: false,
+          });
+        }
+        return rules;
+      }
 
-      case 'rfc':
-        return [
+      case 'rfc': {
+        const rules: ValidationRuleItem[] = [
           { label: `12 o 13 caracteres (${v.length}/13)`, met: v.length === 12 || v.length === 13 },
           { label: 'Formato oficial SAT', met: RFC_REGEX.test(v.toUpperCase()) },
         ];
+        if (this.rfcAvailable() === true) {
+          rules.push({ label: 'RFC disponible', met: true });
+        } else if (this.rfcAvailable() === false || ctrl.hasError('rfcTaken')) {
+          rules.push({
+            label: String(ctrl.errors?.['rfcTaken'] ?? 'Ya existe una cuenta registrada con este RFC'),
+            met: false,
+          });
+        }
+        return rules;
+      }
 
       case 'ocupacion':
         return [
@@ -1333,7 +1511,7 @@ export class RegisterComponent {
     const input = event.target as HTMLInputElement;
     const stripped = input.value
       .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ.,'\-\s]/g, '')
-      .slice(0, 40);
+      .slice(0, 50);
     const formatted = toTitleCase(stripped, false);
     this.applySanitizedValue(input, controlName, formatted);
   }
@@ -1345,7 +1523,7 @@ export class RegisterComponent {
     const input = event.target as HTMLInputElement;
     const stripped = input.value
       .replace(/[^a-zA-ZñÑáéíóúÁÉÍÓÚüÜ0-9.,#/\-\s()]/g, '')
-      .slice(0, 40);
+      .slice(0, 50);
     const formatted = toTitleCase(stripped, false);
     this.applySanitizedValue(input, controlName, formatted);
   }
@@ -1420,12 +1598,16 @@ export class RegisterComponent {
     const input = event.target as HTMLInputElement;
     const clean = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, maxLen);
     this.applySanitizedValue(input, controlName, clean);
+    this.curpAvailable.set(null);
+    this.clearControlCustomError('curp', 'curpTaken');
   }
 
   onUppercaseRfc(event: Event): void {
     const input = event.target as HTMLInputElement;
     const clean = input.value.toUpperCase().replace(/[^A-ZÑ&0-9]/g, '').slice(0, 13);
     this.applySanitizedValue(input, 'rfc', clean);
+    this.rfcAvailable.set(null);
+    this.clearControlCustomError('rfc', 'rfcTaken');
   }
 
   onPasswordInput(event: Event): void {
@@ -1587,7 +1769,97 @@ export class RegisterComponent {
     this.clearControlCustomError('correo', 'emailTaken');
   }
 
-  async verificarDisponibilidadCorreo(): Promise<void> {
+  async verificarDisponibilidadCurp(force = false): Promise<boolean> {
+    const ctrl = this.form.controls.curp;
+    const trimmed = ctrl.value.trim().toUpperCase();
+    if (trimmed !== ctrl.value) {
+      ctrl.setValue(trimmed);
+    }
+    ctrl.markAsTouched();
+    if (this.focusedField() === 'curp') {
+      this.focusedField.set(null);
+    }
+
+    if (!trimmed || (ctrl.invalid && !ctrl.hasError('curpTaken'))) {
+      return false;
+    }
+    if (!force && trimmed === this.lastCheckedCurp && this.curpAvailable() !== null) {
+      return this.curpAvailable() === true;
+    }
+
+    this.checkingCurp.set(true);
+    this.lastCheckedCurp = trimmed;
+    try {
+      const res = await this.authService.checkCurpAvailable(trimmed);
+      if (this.form.controls.curp.value.trim().toUpperCase() !== trimmed) {
+        return false;
+      }
+      this.curpAvailable.set(res.disponible);
+      if (!res.disponible) {
+        const msg = res.mensaje || 'Ya existe una cuenta registrada con esta CURP';
+        ctrl.setErrors({
+          ...(ctrl.errors ?? {}),
+          curpTaken: msg,
+        });
+        void this.alert.warning('CURP ya registrada', msg);
+        return false;
+      }
+      this.clearControlCustomError('curp', 'curpTaken');
+      return true;
+    } catch {
+      this.curpAvailable.set(null);
+      return true;
+    } finally {
+      this.checkingCurp.set(false);
+    }
+  }
+
+  async verificarDisponibilidadRfc(force = false): Promise<boolean> {
+    const ctrl = this.form.controls.rfc;
+    const trimmed = ctrl.value.trim().toUpperCase();
+    if (trimmed !== ctrl.value) {
+      ctrl.setValue(trimmed);
+    }
+    ctrl.markAsTouched();
+    if (this.focusedField() === 'rfc') {
+      this.focusedField.set(null);
+    }
+
+    if (!trimmed || (ctrl.invalid && !ctrl.hasError('rfcTaken'))) {
+      return false;
+    }
+    if (!force && trimmed === this.lastCheckedRfc && this.rfcAvailable() !== null) {
+      return this.rfcAvailable() === true;
+    }
+
+    this.checkingRfc.set(true);
+    this.lastCheckedRfc = trimmed;
+    try {
+      const res = await this.authService.checkRfcAvailable(trimmed);
+      if (this.form.controls.rfc.value.trim().toUpperCase() !== trimmed) {
+        return false;
+      }
+      this.rfcAvailable.set(res.disponible);
+      if (!res.disponible) {
+        const msg = res.mensaje || 'Ya existe una cuenta registrada con este RFC';
+        ctrl.setErrors({
+          ...(ctrl.errors ?? {}),
+          rfcTaken: msg,
+        });
+        void this.alert.warning('RFC ya registrado', msg);
+        return false;
+      }
+      this.clearControlCustomError('rfc', 'rfcTaken');
+      return true;
+    } catch {
+      this.rfcAvailable.set(null);
+      return true;
+    } finally {
+      this.checkingRfc.set(false);
+    }
+  }
+
+  async verificarDisponibilidadCorreo(force = false): Promise<boolean> {
     const ctrl = this.form.controls.correo;
     const trimmed = ctrl.value.trim().toLowerCase();
     if (trimmed !== ctrl.value) {
@@ -1598,8 +1870,11 @@ export class RegisterComponent {
       this.focusedField.set(null);
     }
 
-    if (!trimmed || ctrl.invalid || trimmed === this.lastCheckedEmail) {
-      return;
+    if (!trimmed || (ctrl.invalid && !ctrl.hasError('emailTaken'))) {
+      return false;
+    }
+    if (!force && trimmed === this.lastCheckedEmail && this.emailAvailable() !== null) {
+      return this.emailAvailable() === true;
     }
 
     this.checkingEmail.set(true);
@@ -1607,7 +1882,7 @@ export class RegisterComponent {
     try {
       const res = await this.authService.checkEmailAvailable(trimmed);
       if (this.form.controls.correo.value.trim().toLowerCase() !== trimmed) {
-        return;
+        return false;
       }
       this.emailAvailable.set(res.disponible);
       if (!res.disponible) {
@@ -1617,11 +1892,105 @@ export class RegisterComponent {
           emailTaken: msg,
         });
         void this.alert.warning('Correo no disponible', msg);
+        return false;
       }
+      this.clearControlCustomError('correo', 'emailTaken');
+      return true;
     } catch {
       this.emailAvailable.set(null);
+      return true;
     } finally {
       this.checkingEmail.set(false);
+    }
+  }
+
+  getMissingForStep(step: 1 | 2 | 3): string[] {
+    const fields = step === 1 ? STEP_1_FIELDS : step === 2 ? STEP_2_FIELDS : STEP_3_FIELDS;
+    const missing: string[] = [];
+    for (const key of fields) {
+      if (this.form.controls[key].invalid) {
+        missing.push(FIELD_LABELS[key]);
+      } else if (key === 'curp' && this.curpAvailable() === false) {
+        missing.push('CURP (ya registrada)');
+      } else if (key === 'rfc' && this.rfcAvailable() === false) {
+        missing.push('RFC (ya registrado)');
+      } else if (key === 'correo' && this.emailAvailable() === false) {
+        missing.push('Correo electrónico (ya registrado)');
+      }
+    }
+    return missing;
+  }
+
+  isStepComplete(step: 1 | 2 | 3): boolean {
+    this.formTick();
+    return this.getMissingForStep(step).length === 0;
+  }
+
+  canNavigateToStep(target: 1 | 2 | 3): boolean {
+    if (target <= this.currentStep()) return true;
+    if (target === 2) return this.isStepComplete(1) && this.curpAvailable() !== false && this.rfcAvailable() !== false;
+    return (
+      this.isStepComplete(1) &&
+      this.curpAvailable() !== false &&
+      this.rfcAvailable() !== false &&
+      this.isStepComplete(2)
+    );
+  }
+
+  irAPaso(step: 1 | 2 | 3): void {
+    if (step === this.currentStep()) return;
+    if (step < this.currentStep() || this.canNavigateToStep(step)) {
+      this.currentStep.set(step);
+      this.focusedField.set(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  pasoAnterior(): void {
+    const cur = this.currentStep();
+    if (cur > 1) {
+      this.currentStep.set((cur - 1) as 1 | 2 | 3);
+      this.focusedField.set(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  async siguientePaso(): Promise<void> {
+    const step = this.currentStep();
+    const fields = step === 1 ? STEP_1_FIELDS : STEP_2_FIELDS;
+    for (const key of fields) {
+      this.form.controls[key].markAsTouched();
+    }
+
+    if (step === 1) {
+      const [curpOk, rfcOk] = await Promise.all([
+        this.verificarDisponibilidadCurp(),
+        this.verificarDisponibilidadRfc(),
+      ]);
+      if (!curpOk || !rfcOk || this.getMissingForStep(1).length > 0) {
+        return;
+      }
+      this.currentStep.set(2);
+      this.focusedField.set(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (step === 2) {
+      const cp = this.form.controls.codigoPostal.value.trim();
+      if (
+        this.form.controls.codigoPostal.valid &&
+        cp.length === 5 &&
+        cp !== this.lastLookedUpCp
+      ) {
+        await this.buscarCodigoPostal(true);
+      }
+      if (this.getMissingForStep(2).length > 0) {
+        return;
+      }
+      this.currentStep.set(3);
+      this.focusedField.set(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
@@ -1630,6 +1999,21 @@ export class RegisterComponent {
     this.successMessage.set(null);
     this.normalizeAllFieldsBeforeSubmit();
     this.form.markAllAsTouched();
+
+    const [curpOk, rfcOk, emailOk] = await Promise.all([
+      this.verificarDisponibilidadCurp(),
+      this.verificarDisponibilidadRfc(),
+      this.verificarDisponibilidadCorreo(),
+    ]);
+    if (!curpOk || !rfcOk) {
+      this.currentStep.set(1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!emailOk) {
+      this.currentStep.set(3);
+      return;
+    }
 
     const cp = this.form.controls.codigoPostal.value.trim();
     if (
@@ -1666,8 +2050,11 @@ export class RegisterComponent {
         numeroExterior: v.numeroExterior.trim(),
         numeroInterior: v.numeroInterior.trim() || undefined,
         colonia: toTitleCase(v.colonia, true),
+        localidad: v.localidad.trim() ? toTitleCase(v.localidad, true) : undefined,
         municipio: toTitleCase(v.municipio, true),
+        ciudad: v.ciudad.trim() ? toTitleCase(v.ciudad, true) : undefined,
         estado: v.estado,
+        pais: v.pais.trim() ? toTitleCase(v.pais, true) : undefined,
         codigoPostal: Number(v.codigoPostal.trim()),
         password: v.password,
       });

@@ -7,6 +7,8 @@ export const API_ENDPOINTS = {
     logout: '/auth/logout',
     register: '/auth/registro',
     checkEmail: '/auth/verificar-correo',
+    checkCurp: '/auth/verificar-curp',
+    checkRfc: '/auth/verificar-rfc',
     requestPinOtp: '/auth/pin/solicitar-otp',
     changePinSecure: '/auth/pin/cambiar-con-seguridad',
   },

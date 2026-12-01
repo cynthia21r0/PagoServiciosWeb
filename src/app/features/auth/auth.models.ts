@@ -34,8 +34,11 @@ export interface RegisterRequestPayload {
   numeroExterior: string;
   numeroInterior?: string;
   colonia: string;
+  localidad?: string;
   municipio: string;
+  ciudad?: string;
   estado: string;
+  pais?: string;
   codigoPostal: number;
   password: string;
 }
