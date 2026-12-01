@@ -8,11 +8,30 @@ export const PASSWORD_STRENGTH_REGEX =
   /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\-*]).*$/;
 export const PERSON_NAME_REGEX =
   /^[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]+(?:\s+[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]+)*$/;
-export const CURP_REGEX = /^[A-Z]{4}\d{6}[HM][A-Z]{5}[0-9A-Z]\d$/;
+export const CURP_REGEX =
+  /^[A-Z][AEIOUX][A-Z]{2}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[HM](?:AS|BC|BS|CC|CS|CH|CL|CM|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[0-9A-Z]\d$/;
 export const RFC_REGEX =
   /^[A-ZÑ&]{3,4}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[A-Z0-9]{2}[A0-9]$/;
 export const PHONE_10_REGEX = /^\d{10}$/;
 export const MOBILE_MX_REGEX = /^[1-9]\d{9}$/;
+export const REPEATED_DIGITS_PHONE_REGEX = /^(\d)\1{9}$/;
+
+export function isValidYyMmDd(yymmdd: string): boolean {
+  if (!/^\d{6}$/.test(yymmdd)) return false;
+  const yy = Number(yymmdd.slice(0, 2));
+  const mm = Number(yymmdd.slice(2, 4));
+  const dd = Number(yymmdd.slice(4, 6));
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+  const fullYear = 2000 + yy;
+  const d = new Date(fullYear, mm - 1, dd);
+  return d.getFullYear() === fullYear && d.getMonth() === mm - 1 && d.getDate() === dd;
+}
+
+export function birthDateToYyMmDd(birthIso: string): string | null {
+  const trimmed = birthIso.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  return `${trimmed.slice(2, 4)}${trimmed.slice(5, 7)}${trimmed.slice(8, 10)}`;
+}
 export const POSTAL_CODE_5_REGEX = /^\d{5}$/;
 export const PIN_4_REGEX = /^\d{4}$/;
 export const OTP_6_REGEX = /^\d{6}$/;
@@ -101,6 +120,25 @@ export interface MonthlyIncomeRangeOption {
   readonly label: string;
   readonly amount: number;
 }
+
+export const OCUPACIONES_CATALOGO: readonly string[] = [
+  'Estudiante',
+  'Empleado',
+  'Profesionista Independiente',
+  'Comerciante',
+  'Empresario',
+  'Servidor Público',
+  'Docente',
+  'Ingeniero',
+  'Médico',
+  'Abogado',
+  'Contador',
+  'Técnico',
+  'Hogar',
+  'Jubilado',
+  'Desempleado',
+  'Otro',
+];
 
 export const RANGOS_INGRESO_MENSUAL: readonly MonthlyIncomeRangeOption[] = [
   { value: '5000.00', label: 'Menos de $5,000 MXN', amount: 5000 },
@@ -261,8 +299,10 @@ export class BackendValidators {
       ) {
         age--;
       }
-      if (age < 18) return { underage: 'El cliente debe ser mayor de 18 años' };
-      if (age > 110) return { tooOld: 'Verifica tu fecha de nacimiento (edad máxima 110 años)' };
+      if (age < 18) return { underage: 'Debes ser mayor de 18 años' };
+      if (age > 100) {
+        return { tooOld: 'Ingresa una fecha de nacimiento real (edad máxima 100 años)' };
+      }
       return null;
     };
   }
@@ -272,8 +312,21 @@ export class BackendValidators {
       const v = String(control.value ?? '').trim().toUpperCase();
       if (!v) return { required: 'La CURP es obligatoria' };
       if (v.length !== 18) return { length: 'La CURP debe contener exactamente 18 caracteres' };
-      if (!CURP_REGEX.test(v)) {
-        return { format: 'Formato oficial de CURP inválido (ej. ABCD990101HDFRRL01)' };
+      if (!CURP_REGEX.test(v) || !isValidYyMmDd(v.slice(4, 10))) {
+        return { format: 'Formato oficial de CURP inválido (verifica fecha y entidad RENAPO)' };
+      }
+      const parent = control.parent;
+      if (parent) {
+        const birthVal = String(parent.get('fechaNacimiento')?.value ?? '');
+        const expectedDate = birthDateToYyMmDd(birthVal);
+        if (expectedDate && v.slice(4, 10) !== expectedDate) {
+          return { birthDateMismatch: 'La fecha de la CURP no coincide con tu fecha de nacimiento' };
+        }
+        const sexoVal = String(parent.get('sexo')?.value ?? '').toUpperCase();
+        const expectedSex = sexoVal === 'MASCULINO' ? 'H' : sexoVal === 'FEMENINO' ? 'M' : null;
+        if (expectedSex && v.charAt(10) !== expectedSex) {
+          return { sexMismatch: 'El sexo en la CURP (H/M) no coincide con el seleccionado' };
+        }
       }
       return null;
     };
@@ -286,8 +339,17 @@ export class BackendValidators {
       if (v.length < 12 || v.length > 13) {
         return { length: 'El RFC debe contener 12 o 13 caracteres' };
       }
-      if (!RFC_REGEX.test(v)) {
-        return { format: 'Formato oficial de RFC inválido (ej. ABCD990101XX1)' };
+      const datePart = v.length === 13 ? v.slice(4, 10) : v.slice(3, 9);
+      if (!RFC_REGEX.test(v) || !isValidYyMmDd(datePart)) {
+        return { format: 'Formato oficial de RFC inválido (verifica fecha y homoclave SAT)' };
+      }
+      const parent = control.parent;
+      if (parent && v.length === 13) {
+        const birthVal = String(parent.get('fechaNacimiento')?.value ?? '');
+        const expectedDate = birthDateToYyMmDd(birthVal);
+        if (expectedDate && datePart !== expectedDate) {
+          return { birthDateMismatch: 'La fecha del RFC no coincide con tu fecha de nacimiento' };
+        }
       }
       return null;
     };
@@ -305,6 +367,9 @@ export class BackendValidators {
       }
       if (!MOBILE_MX_REGEX.test(v)) {
         return { phone: 'El teléfono móvil no puede iniciar con 0' };
+      }
+      if (REPEATED_DIGITS_PHONE_REGEX.test(v)) {
+        return { phone: 'Ingresa un teléfono móvil real (no dígitos repetidos)' };
       }
       return null;
     };

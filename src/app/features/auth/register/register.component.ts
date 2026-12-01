@@ -16,16 +16,17 @@ import {
   ESTADOS_MEXICO,
   HOUSE_NUMBER_REGEX,
   MOBILE_MX_REGEX,
-  MUNICIPALITY_REGEX,
-  OCCUPATION_REGEX,
-  PERSON_NAME_REGEX,
+  OCUPACIONES_CATALOGO,
   PHONE_10_REGEX,
   POSTAL_CODE_5_REGEX,
   RANGOS_INGRESO_MENSUAL,
+  REPEATED_DIGITS_PHONE_REGEX,
   RFC_REGEX,
   SEXOS_VALIDOS,
+  birthDateToYyMmDd,
   evaluatePasswordChecklist,
   isValidTitleCase,
+  isValidYyMmDd,
   toTitleCase,
 } from '../../../core/validators/backend.validators';
 import { AppIconComponent } from '../../../shared/icon/icon.component';
@@ -151,12 +152,12 @@ const REQUIRED_SUMMARY_ORDER: readonly RegisterControlName[] = [
   'confirmPassword',
 ];
 
-function computeMaxAdultBirthDate(): string {
+function computeBirthDateLimit(yearsAgo: number): string {
   const now = new Date();
-  const maxDate = new Date(now.getFullYear() - 18, now.getMonth(), now.getDate());
-  const y = maxDate.getFullYear();
-  const m = String(maxDate.getMonth() + 1).padStart(2, '0');
-  const d = String(maxDate.getDate()).padStart(2, '0');
+  const limit = new Date(now.getFullYear() - yearsAgo, now.getMonth(), now.getDate());
+  const y = limit.getFullYear();
+  const m = String(limit.getMonth() + 1).padStart(2, '0');
+  const d = String(limit.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
@@ -413,7 +414,7 @@ function computeMaxAdultBirthDate(): string {
                   id="reg-fecha"
                   type="date"
                   [max]="maxBirthDate"
-                  min="1915-01-01"
+                  [min]="minBirthDate"
                   formControlName="fechaNacimiento"
                   (focus)="focusedField.set('fechaNacimiento')"
                   [class]="inputClass('fechaNacimiento')"
@@ -527,17 +528,18 @@ function computeMaxAdultBirthDate(): string {
                 <label for="reg-ocupacion" class="mb-1 block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                   Ocupación *
                 </label>
-                <input
+                <select
                   id="reg-ocupacion"
-                  type="text"
-                  maxlength="30"
                   formControlName="ocupacion"
-                  placeholder="Ocupación"
                   (focus)="focusedField.set('ocupacion')"
-                  (input)="onOccupationInput($event)"
-                  (blur)="onTitleCaseBlur('ocupacion')"
+                  (blur)="onTrimBlur('ocupacion')"
                   [class]="inputClass('ocupacion')"
-                />
+                >
+                  <option value="">Selecciona tu ocupación...</option>
+                  @for (oc of ocupaciones; track oc) {
+                    <option [value]="oc">{{ oc }}</option>
+                  }
+                </select>
                 @if (shouldShowRules('ocupacion')) {
                   <ul class="mt-1.5 space-y-0.5 text-sm">
                     @for (rule of fieldRules('ocupacion'); track rule.label) {
@@ -977,14 +979,16 @@ function computeMaxAdultBirthDate(): string {
                     <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="19" />
                   </button>
                 </div>
-                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
-                  @for (rule of fieldRules('password'); track rule.label) {
-                    <li [class]="ruleClass('password', rule.met)">
-                      <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
-                      <span>{{ rule.label }}</span>
-                    </li>
-                  }
-                </ul>
+                @if (shouldShowRules('password')) {
+                  <ul class="mt-1.5 space-y-0.5 text-sm">
+                    @for (rule of fieldRules('password'); track rule.label) {
+                      <li [class]="ruleClass('password', rule.met)">
+                        <app-icon [name]="rule.met ? 'check' : 'x'" [size]="14" />
+                        <span>{{ rule.label }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
               </div>
 
               <div>
@@ -1095,9 +1099,11 @@ export class RegisterComponent {
   readonly themeService = inject(ThemeService);
 
   readonly estados = ESTADOS_MEXICO;
+  readonly ocupaciones = OCUPACIONES_CATALOGO;
   readonly rangosIngreso = RANGOS_INGRESO_MENSUAL;
   readonly steps = REGISTER_STEPS;
-  readonly maxBirthDate = computeMaxAdultBirthDate();
+  readonly maxBirthDate = computeBirthDateLimit(18);
+  readonly minBirthDate = computeBirthDateLimit(100);
   readonly manualColoniaValue = MANUAL_COLONIA_OPTION;
 
   readonly currentStep = signal<1 | 2 | 3>(1);
@@ -1237,6 +1243,19 @@ export class RegisterComponent {
     this.form.statusChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.formTick.update((n) => n + 1));
+
+    this.form.controls.fechaNacimiento.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.form.controls.curp.updateValueAndValidity({ emitEvent: false });
+        this.form.controls.rfc.updateValueAndValidity({ emitEvent: false });
+      });
+
+    this.form.controls.sexo.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.form.controls.curp.updateValueAndValidity({ emitEvent: false });
+      });
   }
 
   formatEstadoLabel(code: string): string {
@@ -1270,7 +1289,7 @@ export class RegisterComponent {
 
   shouldShowRules(name: RegisterControlName): boolean {
     const c = this.form.controls[name];
-    return this.focusedField() === name || c.dirty || c.touched;
+    return (this.focusedField() === name || c.dirty || c.touched) && this.fieldRules(name).length > 0;
   }
 
   ruleClass(name: RegisterControlName, met: boolean): string {
@@ -1285,6 +1304,11 @@ export class RegisterComponent {
   }
 
   fieldRules(name: RegisterControlName): ValidationRuleItem[] {
+    const firstPending = this.allFieldRules(name).find((rule) => !rule.met);
+    return firstPending ? [firstPending] : [];
+  }
+
+  private allFieldRules(name: RegisterControlName): ValidationRuleItem[] {
     this.formTick();
     const ctrl = this.form.controls[name];
     const raw = String(ctrl.value ?? '');
@@ -1296,34 +1320,59 @@ export class RegisterComponent {
       case 'apellidoMaterno':
         return [
           { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 50 },
-          {
-            label: 'Solo letras y espacios (sin números)',
-            met: v.length > 0 && !/\d/.test(v) && PERSON_NAME_REGEX.test(v),
-          },
-          { label: 'Formato Title Case (Ej. Ana María)', met: isValidTitleCase(v) },
+          { label: 'Formato Title Case', met: isValidTitleCase(v) },
         ];
 
       case 'segundoNombre':
         return [
           { label: 'Mínimo 2 caracteres si se captura (opcional)', met: v.length === 0 || (v.length >= 2 && v.length <= 50) },
-          {
-            label: 'Solo letras y espacios (sin números)',
-            met: v.length === 0 || (!/\d/.test(v) && PERSON_NAME_REGEX.test(v)),
-          },
-          { label: 'Formato Title Case (Ej. María)', met: v.length === 0 || isValidTitleCase(v) },
+          { label: 'Formato Title Case', met: v.length === 0 || isValidTitleCase(v) },
         ];
 
       case 'fechaNacimiento':
         return [
-          { label: 'Fecha válida seleccionada', met: /^\d{4}-\d{2}-\d{2}$/.test(v) && !ctrl.hasError('invalidDate') && !ctrl.hasError('future') },
-          { label: 'Mayor de 18 años', met: v.length > 0 && !ctrl.hasError('underage') && !ctrl.hasError('tooOld') && ctrl.valid },
+          {
+            label: 'Selecciona una fecha de nacimiento válida',
+            met: /^\d{4}-\d{2}-\d{2}$/.test(v) && !ctrl.hasError('invalidDate'),
+          },
+          {
+            label: 'La fecha de nacimiento no puede ser futura',
+            met: !ctrl.hasError('future'),
+          },
+          {
+            label: 'Ingresa una fecha de nacimiento real (edad máxima 100 años)',
+            met: !ctrl.hasError('tooOld'),
+          },
+          {
+            label: 'Debes ser mayor de 18 años',
+            met: !ctrl.hasError('underage') && ctrl.valid,
+          },
         ];
 
       case 'curp': {
+        const upper = v.toUpperCase();
+        const expectedDate = birthDateToYyMmDd(this.form.controls.fechaNacimiento.value);
+        const sexoVal = this.form.controls.sexo.value.toUpperCase();
+        const expectedSex = sexoVal === 'MASCULINO' ? 'H' : sexoVal === 'FEMENINO' ? 'M' : null;
         const rules: ValidationRuleItem[] = [
           { label: `Exactamente 18 caracteres (${v.length}/18)`, met: v.length === 18 },
-          { label: 'Formato oficial RENAPO', met: CURP_REGEX.test(v.toUpperCase()) },
+          {
+            label: 'Formato oficial RENAPO (fecha y entidad válidas)',
+            met: CURP_REGEX.test(upper) && isValidYyMmDd(upper.slice(4, 10)),
+          },
         ];
+        if (expectedDate) {
+          rules.push({
+            label: 'La fecha de la CURP debe coincidir con tu fecha de nacimiento',
+            met: upper.slice(4, 10) === expectedDate,
+          });
+        }
+        if (expectedSex) {
+          rules.push({
+            label: `El sexo en la CURP debe ser ${expectedSex} según lo seleccionado`,
+            met: upper.charAt(10) === expectedSex,
+          });
+        }
         if (this.curpAvailable() === true) {
           rules.push({ label: 'CURP disponible', met: true });
         } else if (this.curpAvailable() === false || ctrl.hasError('curpTaken')) {
@@ -1336,10 +1385,22 @@ export class RegisterComponent {
       }
 
       case 'rfc': {
+        const upper = v.toUpperCase();
+        const datePart = upper.length === 13 ? upper.slice(4, 10) : upper.slice(3, 9);
+        const expectedDate = birthDateToYyMmDd(this.form.controls.fechaNacimiento.value);
         const rules: ValidationRuleItem[] = [
           { label: `12 o 13 caracteres (${v.length}/13)`, met: v.length === 12 || v.length === 13 },
-          { label: 'Formato oficial SAT', met: RFC_REGEX.test(v.toUpperCase()) },
+          {
+            label: 'Formato oficial SAT (fecha válida)',
+            met: RFC_REGEX.test(upper) && isValidYyMmDd(datePart),
+          },
         ];
+        if (expectedDate && upper.length === 13) {
+          rules.push({
+            label: 'La fecha del RFC debe coincidir con tu fecha de nacimiento',
+            met: datePart === expectedDate,
+          });
+        }
         if (this.rfcAvailable() === true) {
           rules.push({ label: 'RFC disponible', met: true });
         } else if (this.rfcAvailable() === false || ctrl.hasError('rfcTaken')) {
@@ -1353,12 +1414,10 @@ export class RegisterComponent {
 
       case 'ocupacion':
         return [
-          { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 60 },
           {
-            label: 'Solo letras y espacios (sin números)',
-            met: v.length > 0 && !/\d/.test(v) && OCCUPATION_REGEX.test(v),
+            label: 'Selecciona una ocupación',
+            met: v.length > 0 && this.ocupaciones.includes(v),
           },
-          { label: 'Formato Title Case (Ej. Ingeniero Civil)', met: isValidTitleCase(v) },
         ];
 
       case 'ingresoMensual': {
@@ -1392,10 +1451,6 @@ export class RegisterComponent {
       case 'municipio':
         return [
           { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 100 },
-          {
-            label: 'Solo letras y espacios (sin números)',
-            met: v.length > 0 && !/\d/.test(v) && MUNICIPALITY_REGEX.test(v),
-          },
           { label: 'Formato Title Case', met: isValidTitleCase(v) },
         ];
 
@@ -1412,7 +1467,7 @@ export class RegisterComponent {
         return [
           { label: 'Mínimo 2 caracteres (obligatorio)', met: v.length >= 2 && v.length <= 100 },
           {
-            label: 'Formato Title Case (Ej. Av. Reforma)',
+            label: 'Formato Title Case',
             met: v.length > 0 && (!/[a-zA-ZñÑáéíóúÁÉÍÓÚüÜ]/.test(v) || isValidTitleCase(v)),
           },
         ];
@@ -1458,6 +1513,10 @@ export class RegisterComponent {
         return [
           { label: `Exactamente 10 dígitos sin letras (${v.length}/10)`, met: PHONE_10_REGEX.test(v) },
           { label: 'No inicia con 0', met: MOBILE_MX_REGEX.test(v) },
+          {
+            label: 'Ingresa un teléfono móvil real (no dígitos repetidos)',
+            met: v.length === 10 && !REPEATED_DIGITS_PHONE_REGEX.test(v),
+          },
         ];
 
       case 'password': {
@@ -1557,6 +1616,7 @@ export class RegisterComponent {
     controlName:
       | 'curp'
       | 'rfc'
+      | 'ocupacion'
       | 'ingresoMensual'
       | 'codigoPostal'
       | 'numeroExterior'
