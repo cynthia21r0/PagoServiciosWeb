@@ -79,7 +79,7 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                 @case ('timeout') { Tiempo de espera agotado }
               }
             </div>
-            <p style="margin:0 0 10px;">{{ out.message }}</p>
+            <p style="margin:0 0 10px;overflow-wrap:anywhere;word-break:break-word;">{{ out.message }}</p>
 
             @if (out.providerCode) {
               <p style="margin:0 0 10px;font-size:0.82rem;">Código de proveedor: {{ out.providerCode }}</p>

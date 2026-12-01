@@ -143,7 +143,7 @@ export class PurchaseService {
         } else {
           result = {
             kind: 'rejected',
-            message: err.message,
+            message: this.sanitizeRejectionMessage(err.message, err.providerCode),
             providerCode: err.providerCode,
           };
         }
@@ -170,5 +170,22 @@ export class PurchaseService {
       throw new ApiError('notFound', 'No se encontró el comprobante solicitado.');
     }
     return res.data;
+  }
+
+  private sanitizeRejectionMessage(message: string, providerCode?: string): string {
+    const trimmed = (message ?? '').trim();
+    const lower = trimmed.toLowerCase();
+    if (
+      providerCode === '55' ||
+      lower.includes('validips') ||
+      lower.includes('validationcompleted=false') ||
+      lower.includes('isvalid=false')
+    ) {
+      return 'La compra fue rechazada por el proveedor por restricción de origen (IP no autorizada). No se realizó ningún cargo a tu cuenta.';
+    }
+    if (trimmed.startsWith('{') && trimmed.includes('=')) {
+      return 'La compra fue rechazada por el proveedor. No se realizó ningún cargo a tu cuenta.';
+    }
+    return trimmed || 'La compra fue rechazada por el proveedor.';
   }
 }
