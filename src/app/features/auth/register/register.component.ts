@@ -1086,6 +1086,74 @@ function computeBirthDateLimit(yearsAgo: number): string {
           </section>
         </form>
       </main>
+
+      @if (createdAccountModal(); as created) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-created-title"
+        >
+          <div class="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+            <div class="mb-4 flex items-center gap-3">
+              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <app-icon name="check" [size]="24" />
+              </div>
+              <div>
+                <h2 id="modal-created-title" class="m-0 text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                  ¡Cuenta creada con éxito!
+                </h2>
+                <p class="m-0 text-xs text-zinc-500 dark:text-zinc-400">
+                  Guarda tu NIP transaccional antes de continuar.
+                </p>
+              </div>
+            </div>
+
+            <div class="mb-4 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-sm dark:border-zinc-800 dark:bg-zinc-950/60">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-zinc-500 dark:text-zinc-400">Número de cuenta</span>
+                <span class="font-mono font-bold text-zinc-900 dark:text-zinc-100">{{ created.numeroCuenta }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-zinc-500 dark:text-zinc-400">Saldo inicial</span>
+                <span class="font-bold text-emerald-700 dark:text-emerald-400">
+                  {{ created.saldoInicial | currency:'MXN':'symbol':'1.2-2' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="mb-4 rounded-xl border border-violet-300 bg-violet-50 p-4 text-center dark:border-violet-800 dark:bg-violet-950/40">
+              <div class="mb-1 flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                <app-icon name="key" [size]="14" />
+                <span>Tu NIP transaccional inicial</span>
+              </div>
+              <div class="my-1 font-mono text-3xl font-extrabold tracking-[0.35em] text-violet-950 dark:text-white">
+                {{ created.nipInicial }}
+              </div>
+              <button
+                type="button"
+                class="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3 py-1.5 text-xs font-semibold text-violet-800 transition hover:bg-violet-100 dark:border-violet-700 dark:bg-zinc-900 dark:text-violet-200 dark:hover:bg-violet-900/40"
+                (click)="copiarNipInicial(created.nipInicial)"
+              >
+                <app-icon [name]="nipCopied() ? 'check' : 'key'" [size]="14" />
+                <span>{{ nipCopied() ? 'NIP copiado' : 'Copiar NIP' }}</span>
+              </button>
+              <p class="mt-3 mb-0 text-xs leading-relaxed text-violet-900/80 dark:text-violet-200/80">
+                Usarás este NIP de 4 dígitos para autorizar tus compras y pagos. También podrás
+                <strong>verlo o cambiarlo</strong> en cualquier momento desde la sección de <strong>Seguridad</strong>.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-violet-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-900 dark:bg-violet-600 dark:hover:bg-violet-700"
+              (click)="continuarAlLogin()"
+            >
+              <span>Entendido, ir a iniciar sesión</span>
+            </button>
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -1112,6 +1180,13 @@ export class RegisterComponent {
   readonly successMessage = signal<string | null>(null);
   readonly showPassword = signal(false);
   readonly focusedField = signal<RegisterControlName | null>(null);
+  readonly createdAccountModal = signal<{
+    numeroCuenta: string;
+    saldoInicial: number;
+    nipInicial: string;
+    correo: string;
+  } | null>(null);
+  readonly nipCopied = signal(false);
 
   readonly cpLoading = signal(false);
   readonly cpVerified = signal(false);
@@ -2118,10 +2193,18 @@ export class RegisterComponent {
         codigoPostal: Number(v.codigoPostal.trim()),
         password: v.password,
       });
+      const nipInicial =
+        (res.nipInicial ?? '').trim() ||
+        (v.telefono.trim().length >= 4 ? v.telefono.trim().slice(-4) : '1234');
       const okMsg = `${res.mensaje}. Tu número de cuenta es ${res.numeroCuenta}.`;
       this.successMessage.set(okMsg);
-      await this.alert.success('¡Cuenta creada!', okMsg);
-      await this.router.navigate(['/login']);
+      this.nipCopied.set(false);
+      this.createdAccountModal.set({
+        numeroCuenta: res.numeroCuenta,
+        saldoInicial: res.saldoInicial ?? 0,
+        nipInicial,
+        correo: res.correo || v.correo.trim().toLowerCase(),
+      });
     } catch (err) {
       let msg: string;
       if (err instanceof ApiError && err.fieldErrors) {
@@ -2136,6 +2219,21 @@ export class RegisterComponent {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async copiarNipInicial(nip: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(nip);
+      this.nipCopied.set(true);
+      void this.alert.toast('success', 'NIP copiado al portapapeles');
+    } catch {
+      void this.alert.toast('info', `Tu NIP inicial es ${nip}`);
+    }
+  }
+
+  async continuarAlLogin(): Promise<void> {
+    this.createdAccountModal.set(null);
+    await this.router.navigate(['/login']);
   }
 
   private normalizeAllFieldsBeforeSubmit(): void {

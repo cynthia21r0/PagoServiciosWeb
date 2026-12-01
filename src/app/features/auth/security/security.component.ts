@@ -25,39 +25,97 @@ import { AuthService } from '../auth.service';
       </div>
 
       <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <div class="card lg:col-span-5">
-          <h2 style="margin:0 0 12px;font-size:1.15rem;">Sesión activa y cuenta bancaria</h2>
-          <p style="margin:0 0 8px;color:var(--text-secondary);">
-            Usuario autenticado:
-            <strong style="color:var(--text-primary);word-break:break-all;">
-              {{ authService.session()?.email }}
-            </strong>
-          </p>
-          @if (accountService.selectedAccount(); as acc) {
+        <div class="flex flex-col gap-6 lg:col-span-5">
+          <div class="card">
+            <h2 style="margin:0 0 12px;font-size:1.15rem;">Sesión activa y cuenta bancaria</h2>
             <p style="margin:0 0 8px;color:var(--text-secondary);">
-              Cuenta: <span class="mono" style="color:var(--text-primary);">{{ acc.numeroCuenta }}</span>
-              <span
-                class="badge"
-                style="margin-left:8px;"
-                [class.badge-success]="acc.estatus === 'ACTIVA'"
-                [class.badge-warning]="acc.estatus !== 'ACTIVA'"
+              Usuario autenticado:
+              <strong style="color:var(--text-primary);word-break:break-all;">
+                {{ authService.session()?.email }}
+              </strong>
+            </p>
+            @if (accountService.selectedAccount(); as acc) {
+              <p style="margin:0 0 8px;color:var(--text-secondary);">
+                Cuenta: <span class="mono" style="color:var(--text-primary);">{{ acc.numeroCuenta }}</span>
+                <span
+                  class="badge"
+                  style="margin-left:8px;"
+                  [class.badge-success]="acc.estatus === 'ACTIVA'"
+                  [class.badge-warning]="acc.estatus !== 'ACTIVA'"
+                >
+                  {{ acc.estatus }}
+                </span>
+              </p>
+              <p style="margin:0 0 20px;font-weight:700;font-size:1.1rem;color:var(--primary-light);">
+                Saldo disponible: {{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}
+              </p>
+            }
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <button type="button" class="btn btn-outline btn-block" (click)="verificarSesion()">
+                <app-icon name="shield" [size]="18" />
+                <span>Verificar sesión con servidor</span>
+              </button>
+              <button type="button" class="btn btn-danger btn-block" (click)="cerrarSesion()">
+                <app-icon name="logout" [size]="18" />
+                <span>Cerrar sesión de forma segura</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 style="margin:0 0 6px;font-size:1.15rem;">Mi NIP transaccional</h2>
+            <p style="margin:0 0 14px;color:var(--text-secondary);font-size:0.88rem;">
+              Consulta tu NIP actual de 4 dígitos confirmando tu contraseña de acceso.
+            </p>
+
+            <div
+              style="border-radius:12px;border:1px solid var(--border-color);background:var(--surface-dark);padding:16px;text-align:center;margin-bottom:14px;"
+            >
+              <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-secondary);margin-bottom:4px;">
+                NIP actual
+              </div>
+              <div
+                class="mono"
+                style="font-size:1.9rem;font-weight:800;letter-spacing:0.4em;color:var(--primary-light);"
               >
-                {{ acc.estatus }}
-              </span>
-            </p>
-            <p style="margin:0 0 20px;font-weight:700;font-size:1.1rem;color:var(--primary-light);">
-              Saldo disponible: {{ acc.saldo | currency:'MXN':'symbol':'1.2-2' }}
-            </p>
-          }
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <button type="button" class="btn btn-outline btn-block" (click)="verificarSesion()">
-              <app-icon name="shield" [size]="18" />
-              <span>Verificar sesión con servidor</span>
-            </button>
-            <button type="button" class="btn btn-danger btn-block" (click)="cerrarSesion()">
-              <app-icon name="logout" [size]="18" />
-              <span>Cerrar sesión de forma segura</span>
-            </button>
+                {{ revealedPin() ?? '••••' }}
+              </div>
+              @if (revealedPin()) {
+                <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:6px;">
+                  Se ocultará automáticamente en {{ revealSecondsLeft() }}s
+                </div>
+              }
+            </div>
+
+            @if (revealedPin(); as currentPin) {
+              <div style="display:flex;gap:10px;">
+                <button
+                  type="button"
+                  class="btn btn-outline btn-block"
+                  (click)="copiarNip(currentPin)"
+                >
+                  <app-icon name="check" [size]="17" />
+                  <span>Copiar NIP</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-block"
+                  (click)="ocultarNip()"
+                >
+                  <app-icon name="eye-off" [size]="17" />
+                  <span>Ocultar</span>
+                </button>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-primary btn-block"
+                (click)="abrirModalVerNip()"
+              >
+                <app-icon name="eye" [size]="18" />
+                <span>Ver mi NIP</span>
+              </button>
+            }
           </div>
         </div>
 
@@ -188,6 +246,69 @@ import { AuthService } from '../auth.service';
         </div>
       </div>
     </div>
+
+    @if (showRevealModal()) {
+      <div class="modal-backdrop" role="dialog" aria-modal="true" (click)="cerrarModalVerNip()">
+        <div class="modal-panel" (click)="$event.stopPropagation()">
+          <h2 style="margin:0 0 6px;font-size:1.15rem;">Confirmar identidad</h2>
+          <p style="margin:0 0 16px;font-size:0.88rem;color:var(--text-secondary);">
+            Ingresa tu contraseña de acceso para mostrar tu NIP transaccional de 4 dígitos.
+          </p>
+
+          @if (revealError(); as rErr) {
+            <div class="alert alert-error" style="margin-bottom:14px;">{{ rErr }}</div>
+          }
+
+          <form [formGroup]="revealForm" (ngSubmit)="consultarNip()" novalidate>
+            <div class="form-group">
+              <label for="reveal-pass">Contraseña de acceso *</label>
+              <div class="input-row">
+                <input
+                  id="reveal-pass"
+                  [type]="showRevealPassword() ? 'text' : 'password'"
+                  maxlength="30"
+                  class="form-control"
+                  formControlName="password"
+                  placeholder="Tu contraseña actual"
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline"
+                  style="padding:10px 12px;"
+                  [attr.aria-label]="showRevealPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                  (click)="showRevealPassword.set(!showRevealPassword())"
+                >
+                  <app-icon [name]="showRevealPassword() ? 'eye-off' : 'eye'" [size]="19" />
+                </button>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:10px;margin-top:16px;">
+              <button
+                type="button"
+                class="btn btn-outline btn-block"
+                [disabled]="revealLoading()"
+                (click)="cerrarModalVerNip()"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="btn btn-primary btn-block"
+                [disabled]="revealForm.invalid || revealLoading()"
+              >
+                @if (revealLoading()) {
+                  <span class="spinner"></span> Verificando...
+                } @else {
+                  <app-icon name="eye" [size]="17" />
+                  <span>Mostrar NIP</span>
+                }
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
   `,
 })
 export class SecurityComponent implements OnInit, OnDestroy {
@@ -204,6 +325,18 @@ export class SecurityComponent implements OnInit, OnDestroy {
   readonly showPassword = signal(false);
   readonly cooldown = signal(0);
   private cooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly showRevealModal = signal(false);
+  readonly showRevealPassword = signal(false);
+  readonly revealLoading = signal(false);
+  readonly revealError = signal<string | null>(null);
+  readonly revealedPin = signal<string | null>(null);
+  readonly revealSecondsLeft = signal(0);
+  private revealHideTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly revealForm = this.fb.nonNullable.group({
+    password: ['', [BackendValidators.loginPassword()]],
+  });
 
   readonly form = this.fb.nonNullable.group(
     {
@@ -225,6 +358,72 @@ export class SecurityComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+    if (this.revealHideTimer) clearInterval(this.revealHideTimer);
+  }
+
+  abrirModalVerNip(): void {
+    this.revealError.set(null);
+    this.showRevealPassword.set(false);
+    this.revealForm.reset();
+    this.showRevealModal.set(true);
+  }
+
+  cerrarModalVerNip(): void {
+    if (this.revealLoading()) return;
+    this.showRevealModal.set(false);
+    this.revealForm.reset();
+    this.revealError.set(null);
+  }
+
+  async consultarNip(): Promise<void> {
+    this.revealForm.markAllAsTouched();
+    if (this.revealForm.invalid || this.revealLoading()) return;
+    this.revealLoading.set(true);
+    this.revealError.set(null);
+    try {
+      const nip = await this.authService.revealPin(this.revealForm.controls.password.value);
+      this.revealedPin.set(nip);
+      this.showRevealModal.set(false);
+      this.revealForm.reset();
+      this.startRevealAutoHide();
+      void this.alert.toast('success', 'NIP visible durante 30 segundos');
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'No se pudo consultar tu NIP.';
+      this.revealError.set(msg);
+    } finally {
+      this.revealLoading.set(false);
+    }
+  }
+
+  ocultarNip(): void {
+    if (this.revealHideTimer) {
+      clearInterval(this.revealHideTimer);
+      this.revealHideTimer = null;
+    }
+    this.revealedPin.set(null);
+    this.revealSecondsLeft.set(0);
+  }
+
+  async copiarNip(nip: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(nip);
+      void this.alert.toast('success', 'NIP copiado al portapapeles');
+    } catch {
+      void this.alert.toast('info', `Tu NIP actual es ${nip}`);
+    }
+  }
+
+  private startRevealAutoHide(): void {
+    if (this.revealHideTimer) clearInterval(this.revealHideTimer);
+    this.revealSecondsLeft.set(30);
+    this.revealHideTimer = setInterval(() => {
+      const next = this.revealSecondsLeft() - 1;
+      if (next <= 0) {
+        this.ocultarNip();
+      } else {
+        this.revealSecondsLeft.set(next);
+      }
+    }, 1000);
   }
 
   onDigitsOnly(
@@ -327,6 +526,7 @@ export class SecurityComponent implements OnInit, OnDestroy {
     try {
       const { password, otp, nuevoPin } = this.form.getRawValue();
       const msg = await this.authService.changePinSecure(password, otp, nuevoPin);
+      this.ocultarNip();
       this.success.set(msg);
       this.form.reset();
       await this.alert.success('NIP actualizado', msg);

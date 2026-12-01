@@ -13,6 +13,8 @@ import {
   LoginChallenge,
   RegisterRequestPayload,
   RegisterResponse,
+  UpdateProfilePayload,
+  UserProfile,
 } from './auth.models';
 
 @Injectable({ providedIn: 'root' })
@@ -253,6 +255,67 @@ export class AuthService {
       )
     );
     return String(res['mensaje'] ?? 'NIP actualizado exitosamente.');
+  }
+
+  async revealPin(password: string): Promise<string> {
+    const res = await firstValueFrom(
+      this.http.post<Record<string, unknown>>(
+        `${this.baseUrl}${API_ENDPOINTS.auth.viewPin}`,
+        { password: password.trim() }
+      )
+    );
+    const nip = String(res['nip'] ?? '').trim();
+    if (!nip) {
+      throw new ApiError('server', 'El servidor no devolvió un NIP válido.');
+    }
+    return nip;
+  }
+
+  async requestPasswordReset(
+    correo: string
+  ): Promise<{ mensaje: string; correoEnmascarado?: string }> {
+    const res = await firstValueFrom(
+      this.http.post<Record<string, unknown>>(
+        `${this.baseUrl}${API_ENDPOINTS.auth.requestPasswordReset}`,
+        { correo: correo.trim().toLowerCase() },
+        { context: new HttpContext().set(SKIP_AUTH, true) }
+      )
+    );
+    return {
+      mensaje: String(res['mensaje'] ?? 'Código de recuperación enviado a tu correo.'),
+      correoEnmascarado: res['correoEnmascarado']
+        ? String(res['correoEnmascarado'])
+        : undefined,
+    };
+  }
+
+  async resetPassword(correo: string, otp: string, nuevaPassword: string): Promise<string> {
+    const res = await firstValueFrom(
+      this.http.post<Record<string, unknown>>(
+        `${this.baseUrl}${API_ENDPOINTS.auth.resetPassword}`,
+        {
+          correo: correo.trim().toLowerCase(),
+          otp: otp.trim(),
+          nuevaPassword,
+        },
+        { context: new HttpContext().set(SKIP_AUTH, true) }
+      )
+    );
+    return String(
+      res['mensaje'] ?? 'Contraseña restablecida exitosamente. Ya puedes iniciar sesión.'
+    );
+  }
+
+  async getProfile(): Promise<UserProfile> {
+    return firstValueFrom(
+      this.http.get<UserProfile>(`${this.baseUrl}${API_ENDPOINTS.auth.profile}`)
+    );
+  }
+
+  async updateProfile(payload: UpdateProfilePayload): Promise<UserProfile> {
+    return firstValueFrom(
+      this.http.put<UserProfile>(`${this.baseUrl}${API_ENDPOINTS.auth.profile}`, payload)
+    );
   }
 
   clearChallenge(): void {

@@ -7,6 +7,20 @@ import { BackendValidators } from '../../core/validators/backend.validators';
 import { AppIconComponent } from '../../shared/icon/icon.component';
 import { AccountService } from '../accounts/account.service';
 import {
+  CATALOG_CATEGORIES,
+  CHARGE_TYPE_OPTIONS,
+  PRICE_RANGE_OPTIONS,
+  SORT_OPTIONS,
+  CatalogSortOption,
+  ChargeTypeFilter,
+  PriceRangeFilter,
+  classifyCatalogProduct,
+  matchesChargeType,
+  matchesPriceRange,
+  matchesSearchQuery,
+  sortCatalogProducts,
+} from './catalog-filters';
+import {
   CatalogProduct,
   CatalogService,
   getFixedPrice,
@@ -59,8 +73,8 @@ import {
             <input
               type="search"
               class="form-control"
-              maxlength="30"
-              placeholder="Buscar por nombre, servicio o descripción (ej. Telcel, CFE)..."
+              maxlength="60"
+              placeholder="Buscar servicio, marca o producto (ej. Telcel, CFE, Xbox, Netflix)..."
               [formControl]="searchControl"
               (input)="onSearchInput()"
               [class.is-invalid]="searchControl.invalid"
@@ -69,7 +83,7 @@ import {
               <span class="field-error">{{ searchError() }}</span>
             }
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;padding-top:10px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;padding-top:10px;white-space:nowrap;">
             <input
               type="checkbox"
               [ngModel]="onlyAvailable()"
@@ -79,25 +93,181 @@ import {
           </label>
         </div>
 
-        @if (categories().length > 1) {
-          <div style="display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;">
-            @for (cat of categories(); track cat) {
+        <!-- Nivel 1: Categoría principal -->
+        <div style="margin-top:14px;">
+          <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">
+            Categoría
+          </div>
+          <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;">
+            @for (cat of categoryChips(); track cat.id) {
               <button
                 type="button"
                 class="btn"
-                style="padding:6px 14px;font-size:0.82rem;white-space:nowrap;"
-                [class.btn-primary]="selectedCategory() === cat"
-                [class.btn-outline]="selectedCategory() !== cat"
-                (click)="selectCategory(cat)"
+                style="padding:6px 12px;font-size:0.82rem;white-space:nowrap;gap:6px;"
+                [class.btn-primary]="selectedCategoryId() === cat.id"
+                [class.btn-outline]="selectedCategoryId() !== cat.id"
+                (click)="selectCategory(cat.id)"
               >
-                {{ cat }}
+                <span>{{ cat.label }}</span>
+                <span style="opacity:0.78;font-size:0.75rem;">({{ cat.count }})</span>
               </button>
             }
           </div>
+        </div>
+
+        <!-- Nivel 2: Subcategoría / Compañía (cascada) -->
+        @if (subcategoryChips().length > 1) {
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-color);">
+            <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">
+              {{ selectedCategoryId() === 'recargas' ? 'Compañía' : 'Subcategoría' }}
+            </div>
+            <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
+              @for (sub of subcategoryChips(); track sub.id) {
+                <button
+                  type="button"
+                  class="btn"
+                  style="padding:5px 11px;font-size:0.8rem;white-space:nowrap;gap:5px;"
+                  [class.btn-primary]="selectedSubcategoryId() === sub.id"
+                  [class.btn-outline]="selectedSubcategoryId() !== sub.id"
+                  (click)="selectSubcategory(sub.id)"
+                >
+                  <span>{{ sub.label }}</span>
+                  <span style="opacity:0.78;font-size:0.74rem;">({{ sub.count }})</span>
+                </button>
+              }
+            </div>
+          </div>
         }
 
-        <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:8px;">
-          Mostrando {{ visibleProducts().length }} de {{ filteredProducts().length }} productos
+        <!-- Nivel 3 rápido: chips de marca/servicio cuando hay pocos en la categoría seleccionada -->
+        @if (selectedCategoryId() !== 'all' && serviceOptions().length > 1 && serviceOptions().length <= 14) {
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-color);">
+            <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">
+              Servicio / Marca
+            </div>
+            <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
+              <button
+                type="button"
+                class="btn"
+                style="padding:5px 11px;font-size:0.8rem;white-space:nowrap;"
+                [class.btn-primary]="selectedService() === 'Todos'"
+                [class.btn-outline]="selectedService() !== 'Todos'"
+                (click)="selectService('Todos')"
+              >
+                Todos
+              </button>
+              @for (srv of serviceOptions(); track srv.name) {
+                <button
+                  type="button"
+                  class="btn"
+                  style="padding:5px 11px;font-size:0.8rem;white-space:nowrap;gap:5px;"
+                  [class.btn-primary]="selectedService() === srv.name"
+                  [class.btn-outline]="selectedService() !== srv.name"
+                  (click)="selectService(srv.name)"
+                >
+                  <span>{{ srv.name }}</span>
+                  <span style="opacity:0.78;font-size:0.74rem;">({{ srv.count }})</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Nivel 4: Filtros refinados combinables -->
+        <div
+          style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-color);"
+        >
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:0.74rem;font-weight:600;color:var(--text-secondary);">Marca / Servicio</label>
+            <select
+              class="form-control"
+              style="padding:7px 10px;font-size:0.84rem;"
+              [ngModel]="selectedService()"
+              (ngModelChange)="selectService($event)"
+            >
+              <option value="Todos">Todos ({{ serviceOptions().length }} marcas)</option>
+              @for (srv of serviceOptions(); track srv.name) {
+                <option [value]="srv.name">{{ srv.name }} ({{ srv.count }})</option>
+              }
+            </select>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:0.74rem;font-weight:600;color:var(--text-secondary);">Tipo de cobro</label>
+            <select
+              class="form-control"
+              style="padding:7px 10px;font-size:0.84rem;"
+              [ngModel]="chargeType()"
+              (ngModelChange)="selectChargeType($event)"
+            >
+              @for (opt of chargeTypeOptions; track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:0.74rem;font-weight:600;color:var(--text-secondary);">Rango de precio</label>
+            <select
+              class="form-control"
+              style="padding:7px 10px;font-size:0.84rem;"
+              [ngModel]="priceRange()"
+              (ngModelChange)="selectPriceRange($event)"
+              [disabled]="chargeType() === 'open'"
+            >
+              @for (opt of priceRangeOptions; track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:0.74rem;font-weight:600;color:var(--text-secondary);">Ordenar por</label>
+            <select
+              class="form-control"
+              style="padding:7px 10px;font-size:0.84rem;"
+              [ngModel]="sortBy()"
+              (ngModelChange)="selectSort($event)"
+            >
+              @for (opt of sortOptions; track opt.id) {
+                <option [value]="opt.id">{{ opt.label }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <!-- Resumen de resultados y filtros activos -->
+        <div
+          style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;"
+        >
+          <div style="font-size:0.82rem;color:var(--text-secondary);">
+            Mostrando <strong>{{ visibleProducts().length }}</strong> de
+            <strong>{{ filteredProducts().length }}</strong> productos
+          </div>
+
+          @if (activeFilterPills().length > 0) {
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+              @for (pill of activeFilterPills(); track pill.key) {
+                <button
+                  type="button"
+                  class="btn btn-outline"
+                  style="padding:3px 9px;font-size:0.76rem;border-radius:999px;gap:5px;"
+                  (click)="removeFilterPill(pill.key)"
+                >
+                  <span>{{ pill.label }}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-outline"
+                style="padding:3px 10px;font-size:0.76rem;color:var(--primary-light);"
+                (click)="limpiarFiltros()"
+              >
+                Limpiar todo
+              </button>
+            </div>
+          }
         </div>
       </section>
 
@@ -201,6 +371,8 @@ import {
           </div>
 
           <dl style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px;font-size:0.88rem;">
+            <dt style="color:var(--text-secondary);">Categoría</dt>
+            <dd style="margin:0;text-align:right;">{{ categoryPath(p) }}</dd>
             <dt style="color:var(--text-secondary);">Precio</dt>
             <dd style="margin:0;text-align:right;font-weight:700;">
               {{ isOpenAmount(p) ? 'Monto abierto ($1.00 - $10,000.00)' : (fixedPrice(p) | currency:'MXN':'symbol':'1.2-2') }}
@@ -243,40 +415,152 @@ export class CatalogComponent implements OnInit {
   readonly catalogService = inject(CatalogService);
   readonly accountService = inject(AccountService);
 
+  readonly chargeTypeOptions = CHARGE_TYPE_OPTIONS;
+  readonly priceRangeOptions = PRICE_RANGE_OPTIONS;
+  readonly sortOptions = SORT_OPTIONS;
+
   readonly searchControl = new FormControl('', {
     nonNullable: true,
-    validators: [BackendValidators.safeSearch(80)],
+    validators: [BackendValidators.safeSearch(60)],
   });
 
   readonly searchQuery = signal('');
-  readonly selectedCategory = signal('Todos');
+  readonly selectedCategoryId = signal('all');
+  readonly selectedSubcategoryId = signal('all');
+  readonly selectedService = signal('Todos');
+  readonly chargeType = signal<ChargeTypeFilter>('all');
+  readonly priceRange = signal<PriceRangeFilter>('all');
+  readonly sortBy = signal<CatalogSortOption>('name_asc');
   readonly onlyAvailable = signal(false);
   readonly page = signal(1);
   readonly pageSize = 24;
   readonly detailProduct = signal<CatalogProduct | null>(null);
 
-  readonly categories = computed(() => {
-    const set = new Set<string>(['Todos']);
-    for (const p of this.catalogService.products()) {
-      set.add((p.servicio ?? '').trim() || 'Otros');
+  readonly baseFilteredProducts = computed(() => {
+    const q = this.searchQuery();
+    const onlyAvail = this.onlyAvailable();
+    const charge = this.chargeType();
+    const price = this.priceRange();
+
+    return this.catalogService.products().filter((p) => {
+      if (onlyAvail && !isProductAvailable(p)) return false;
+      if (!matchesChargeType(p, charge)) return false;
+      if (!matchesPriceRange(p, price)) return false;
+      if (!matchesSearchQuery(p, q)) return false;
+      return true;
+    });
+  });
+
+  readonly categoryChips = computed(() => {
+    const items = this.baseFilteredProducts();
+    const counts = new Map<string, number>();
+    for (const p of items) {
+      const catId = classifyCatalogProduct(p).categoryId;
+      counts.set(catId, (counts.get(catId) ?? 0) + 1);
     }
-    return Array.from(set).sort((a, b) => (a === 'Todos' ? -1 : b === 'Todos' ? 1 : a.localeCompare(b)));
+
+    const current = this.selectedCategoryId();
+    return CATALOG_CATEGORIES.map((cat) => ({
+      id: cat.id,
+      label: cat.label,
+      count: cat.id === 'all' ? items.length : (counts.get(cat.id) ?? 0),
+    })).filter((cat) => cat.id === 'all' || cat.count > 0 || cat.id === current);
+  });
+
+  readonly categoryFilteredProducts = computed(() => {
+    const catId = this.selectedCategoryId();
+    const items = this.baseFilteredProducts();
+    if (catId === 'all') return items;
+    return items.filter((p) => classifyCatalogProduct(p).categoryId === catId);
+  });
+
+  readonly subcategoryChips = computed(() => {
+    const catId = this.selectedCategoryId();
+    const catDef = CATALOG_CATEGORIES.find((c) => c.id === catId);
+    if (!catDef || catDef.subcategories.length === 0) return [];
+
+    const items = this.categoryFilteredProducts();
+    const counts = new Map<string, number>();
+    for (const p of items) {
+      const subId = classifyCatalogProduct(p).subcategoryId;
+      counts.set(subId, (counts.get(subId) ?? 0) + 1);
+    }
+
+    const current = this.selectedSubcategoryId();
+    const subs = catDef.subcategories
+      .map((s) => ({ id: s.id, label: s.label, count: counts.get(s.id) ?? 0 }))
+      .filter((s) => s.count > 0 || s.id === current);
+
+    if (subs.length === 0) return [];
+    return [{ id: 'all', label: 'Todas', count: items.length }, ...subs];
+  });
+
+  readonly subcategoryFilteredProducts = computed(() => {
+    const subId = this.selectedSubcategoryId();
+    const items = this.categoryFilteredProducts();
+    if (subId === 'all') return items;
+    return items.filter((p) => classifyCatalogProduct(p).subcategoryId === subId);
+  });
+
+  readonly serviceOptions = computed(() => {
+    const counts = new Map<string, number>();
+    for (const p of this.subcategoryFilteredProducts()) {
+      const name = (p.servicio ?? '').trim() || 'Otros';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
   });
 
   readonly filteredProducts = computed(() => {
-    const q = this.searchQuery().trim().toLowerCase();
-    const cat = this.selectedCategory();
-    const onlyAvail = this.onlyAvailable();
-    return this.catalogService.products().filter((p) => {
-      const pCat = (p.servicio ?? '').trim() || 'Otros';
-      if (cat !== 'Todos' && pCat !== cat) return false;
-      if (onlyAvail && !isProductAvailable(p)) return false;
-      if (q) {
-        const hay = `${p.nombreProducto} ${p.servicio} ${p.legend}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const srv = this.selectedService();
+    const items = this.subcategoryFilteredProducts();
+    const scoped =
+      srv === 'Todos'
+        ? items
+        : items.filter((p) => ((p.servicio ?? '').trim() || 'Otros') === srv);
+    return sortCatalogProducts(scoped, this.sortBy());
+  });
+
+  readonly activeFilterPills = computed(() => {
+    const pills: { key: string; label: string }[] = [];
+    const q = this.searchQuery().trim();
+    if (q) pills.push({ key: 'search', label: `Búsqueda: "${q}"` });
+
+    const catId = this.selectedCategoryId();
+    if (catId !== 'all') {
+      const cat = CATALOG_CATEGORIES.find((c) => c.id === catId);
+      if (cat) pills.push({ key: 'category', label: cat.label });
+    }
+
+    const subId = this.selectedSubcategoryId();
+    if (subId !== 'all') {
+      const cat = CATALOG_CATEGORIES.find((c) => c.id === catId);
+      const sub = cat?.subcategories.find((s) => s.id === subId);
+      if (sub) pills.push({ key: 'subcategory', label: sub.label });
+    }
+
+    const srv = this.selectedService();
+    if (srv !== 'Todos') pills.push({ key: 'service', label: srv });
+
+    const charge = this.chargeType();
+    if (charge !== 'all') {
+      const opt = CHARGE_TYPE_OPTIONS.find((o) => o.id === charge);
+      if (opt) pills.push({ key: 'chargeType', label: opt.label });
+    }
+
+    const price = this.priceRange();
+    if (price !== 'all') {
+      const opt = PRICE_RANGE_OPTIONS.find((o) => o.id === price);
+      if (opt) pills.push({ key: 'priceRange', label: opt.label });
+    }
+
+    if (this.onlyAvailable()) {
+      pills.push({ key: 'onlyAvailable', label: 'Solo disponibles' });
+    }
+
+    return pills;
   });
 
   readonly visibleProducts = computed(() =>
@@ -303,13 +587,75 @@ export class CatalogComponent implements OnInit {
     return BackendValidators.firstErrorMessage(this.searchControl);
   }
 
-  selectCategory(cat: string): void {
-    this.selectedCategory.set(cat);
+  selectCategory(catId: string): void {
+    this.selectedCategoryId.set(catId);
+    this.selectedSubcategoryId.set('all');
+    this.selectedService.set('Todos');
+    this.page.set(1);
+  }
+
+  selectSubcategory(subId: string): void {
+    this.selectedSubcategoryId.set(subId);
+    this.selectedService.set('Todos');
+    this.page.set(1);
+  }
+
+  selectService(serviceName: string): void {
+    this.selectedService.set(serviceName);
+    this.page.set(1);
+  }
+
+  selectChargeType(type: ChargeTypeFilter): void {
+    this.chargeType.set(type);
+    if (type === 'open') {
+      this.priceRange.set('all');
+    }
+    this.page.set(1);
+  }
+
+  selectPriceRange(range: PriceRangeFilter): void {
+    this.priceRange.set(range);
+    this.page.set(1);
+  }
+
+  selectSort(sort: CatalogSortOption): void {
+    this.sortBy.set(sort);
     this.page.set(1);
   }
 
   onAvailableToggle(val: boolean): void {
     this.onlyAvailable.set(val);
+    this.page.set(1);
+  }
+
+  removeFilterPill(key: string): void {
+    switch (key) {
+      case 'search':
+        this.searchControl.setValue('');
+        this.searchQuery.set('');
+        break;
+      case 'category':
+        this.selectedCategoryId.set('all');
+        this.selectedSubcategoryId.set('all');
+        this.selectedService.set('Todos');
+        break;
+      case 'subcategory':
+        this.selectedSubcategoryId.set('all');
+        this.selectedService.set('Todos');
+        break;
+      case 'service':
+        this.selectedService.set('Todos');
+        break;
+      case 'chargeType':
+        this.chargeType.set('all');
+        break;
+      case 'priceRange':
+        this.priceRange.set('all');
+        break;
+      case 'onlyAvailable':
+        this.onlyAvailable.set(false);
+        break;
+    }
     this.page.set(1);
   }
 
@@ -320,7 +666,12 @@ export class CatalogComponent implements OnInit {
   limpiarFiltros(): void {
     this.searchControl.setValue('');
     this.searchQuery.set('');
-    this.selectedCategory.set('Todos');
+    this.selectedCategoryId.set('all');
+    this.selectedSubcategoryId.set('all');
+    this.selectedService.set('Todos');
+    this.chargeType.set('all');
+    this.priceRange.set('all');
+    this.sortBy.set('name_asc');
     this.onlyAvailable.set(false);
     this.page.set(1);
     void this.alert.toast('info', 'Filtros restablecidos');
@@ -342,6 +693,11 @@ export class CatalogComponent implements OnInit {
   irAComprar(prod: CatalogProduct): void {
     this.detailProduct.set(null);
     void this.router.navigate(['/comprar'], { state: { product: prod } });
+  }
+
+  categoryPath(prod: CatalogProduct): string {
+    const c = classifyCatalogProduct(prod);
+    return c.subcategoryLabel ? `${c.categoryLabel} › ${c.subcategoryLabel}` : c.categoryLabel;
   }
 
   isOpenAmount = isOpenAmountProduct;

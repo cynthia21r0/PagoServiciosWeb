@@ -42,6 +42,14 @@ import { AppIconComponent } from './shared/icon/icon.component';
                 <span>Historial</span>
               </a>
               <a
+                routerLink="/perfil"
+                routerLinkActive="active-nav"
+                class="nav-link"
+              >
+                <app-icon name="user" [size]="17" />
+                <span>Perfil</span>
+              </a>
+              <a
                 routerLink="/seguridad"
                 routerLinkActive="active-nav"
                 class="nav-link"

@@ -11,6 +11,10 @@ export const API_ENDPOINTS = {
     checkRfc: '/auth/verificar-rfc',
     requestPinOtp: '/auth/pin/solicitar-otp',
     changePinSecure: '/auth/pin/cambiar-con-seguridad',
+    viewPin: '/auth/pin/consultar',
+    requestPasswordReset: '/auth/password/solicitar-recuperacion',
+    resetPassword: '/auth/password/restablecer',
+    profile: '/auth/perfil',
   },
   accounts: {
     myAccounts: '/cuentas/mis-cuentas',

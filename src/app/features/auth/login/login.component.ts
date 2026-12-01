@@ -107,6 +107,14 @@ import { AuthService } from '../auth.service';
               @if (showError('password')) {
                 <span class="field-error">{{ getError('password') }}</span>
               }
+              <div class="mt-2 text-right">
+                <a
+                  routerLink="/recuperar-contrasena"
+                  class="text-xs font-semibold text-violet-800 hover:underline dark:text-violet-400"
+                >
+                  ¿Olvidaste tu contraseña?
+                </a>
+              </div>
             </div>
 
             <button
