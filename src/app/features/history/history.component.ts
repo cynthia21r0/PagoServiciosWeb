@@ -178,6 +178,7 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
                 <th class="px-4 py-3.5">Producto</th>
                 <th class="px-4 py-3.5">Estatus</th>
                 <th class="px-4 py-3.5">Referencia / UPC</th>
+                <th class="px-4 py-3.5">Código / Autorización</th>
                 <th class="px-4 py-3.5 text-right">Importe</th>
                 <th class="px-4 py-3.5 text-right">Detalle</th>
               </tr>
@@ -205,7 +206,21 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
                     </span>
                   </td>
                   <td class="mono px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    {{ item.referencia || item.numAutorizacion || item.upc }}
+                    {{ item.referencia || item.upc }}
+                  </td>
+                  <td class="mono whitespace-nowrap px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400">
+                    @if (item.codigoProveedor) {
+                      <div>Cód: <strong>{{ item.codigoProveedor }}</strong></div>
+                    }
+                    @if (item.numAutorizacion) {
+                      <div>
+                        Auth:
+                        {{ item.numAutorizacion === '-1' ? '-1 (Sin autorización)' : item.numAutorizacion }}
+                      </div>
+                    }
+                    @if (!item.codigoProveedor && !item.numAutorizacion) {
+                      <span>—</span>
+                    }
                   </td>
                   <td
                     class="whitespace-nowrap px-4 py-3.5 text-right font-bold"

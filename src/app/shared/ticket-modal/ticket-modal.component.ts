@@ -86,7 +86,9 @@ import { AppIconComponent } from '../icon/icon.component';
 
             @if (t.numeroAutorizacion) {
               <dt style="color:var(--text-secondary);">Autorización</dt>
-              <dd class="mono" style="margin:0;text-align:right;">{{ t.numeroAutorizacion }}</dd>
+              <dd class="mono" style="margin:0;text-align:right;">
+                {{ t.numeroAutorizacion === '-1' ? '-1 (Sin autorización)' : t.numeroAutorizacion }}
+              </dd>
             }
 
             @if (t.idTransaccionProveedor) {

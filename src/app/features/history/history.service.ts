@@ -183,12 +183,7 @@ export class HistoryService {
     );
     return (res.data ?? []).map((item) => ({
       ...item,
-      numAutorizacion:
-        item.numAutorizacion &&
-        item.numAutorizacion.trim() !== '-1' &&
-        item.numAutorizacion.trim() !== '0'
-          ? item.numAutorizacion.trim()
-          : undefined,
+      numAutorizacion: item.numAutorizacion?.trim() || undefined,
       motivoRechazo: sanitizeStoredRejectionReason(
         item.motivoRechazo,
         item.codigoProveedor
