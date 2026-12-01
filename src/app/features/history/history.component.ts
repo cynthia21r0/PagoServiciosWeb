@@ -400,27 +400,32 @@ export class HistoryComponent implements OnInit {
 
   private buildFallbackTicket(item: HistoryItemDto): TicketResponseDto {
     const acc = this.accountService.selectedAccount();
-    const motivoParts = [
-      item.motivoRechazo || 'La operación fue rechazada y no generó cargo definitivo.',
-      item.codigoProveedor ? `Código de proveedor: ${item.codigoProveedor}.` : '',
-    ].filter(Boolean);
+    const rejected = isRejectedStatus(item.estatus);
 
     return {
-      titulo: isRejectedStatus(item.estatus)
-        ? 'Detalle de compra rechazada'
-        : 'Detalle de operación',
+      titulo: rejected ? 'Ticket de Operación Rechazada' : 'Detalle de operación',
       folio: item.folioTransaccion > 0 ? item.folioTransaccion : 0,
-      upc: item.upc,
+      upc: item.upc && item.upc !== 'N/A' ? item.upc : '',
       numeroAutorizacion: item.numAutorizacion,
-      servicio: 'GestoPago',
+      servicio: item.servicio || 'GestoPago',
       producto: item.producto,
-      referenciaOTelefono: item.numAutorizacion || item.upc,
+      urlLogo: item.urlLogo,
+      referenciaOTelefono: item.referencia || item.numAutorizacion || item.upc,
       monto: item.monto,
+      saldoDisponible: acc?.saldo,
       numeroCuenta: acc?.numeroCuenta ?? '—',
       fechaOperacion: item.fecha,
-      estatus: item.estatus,
-      leyenda: motivoParts.join(' '),
-      emisor: 'GestoPago Banco Digital',
+      estatus: rejected ? 'OPERACIÓN RECHAZADA' : item.estatus,
+      mensaje:
+        item.motivoRechazo ||
+        (rejected ? 'La operación fue rechazada y no generó cargo definitivo.' : undefined),
+      codigoRespuesta: item.codigoProveedor,
+      leyenda:
+        item.leyenda ||
+        (rejected
+          ? 'La operación fue rechazada. No se aplicó ningún cargo a su cuenta.'
+          : undefined),
+      emisor: 'GestoPago',
     };
   }
 }

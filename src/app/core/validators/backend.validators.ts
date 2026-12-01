@@ -477,12 +477,9 @@ export class BackendValidators {
   static purchaseAuthSecret(): ValidatorFn {
     return (control: AbstractControl): ValidationErrors | null => {
       const v = String(control.value ?? '').trim();
-      if (!v) return { required: 'El NIP transaccional o contraseña es obligatorio' };
-      if (v.length < 4) {
-        return { minlength: 'Ingresa tu NIP de 4 dígitos o tu contraseña de acceso' };
-      }
-      if (v.length > 72) {
-        return { maxlength: 'No puede exceder 72 caracteres' };
+      if (!v) return { required: 'El NIP transaccional es obligatorio' };
+      if (!PIN_4_REGEX.test(v)) {
+        return { pin: 'El NIP transaccional debe tener exactamente 4 dígitos numéricos' };
       }
       return null;
     };

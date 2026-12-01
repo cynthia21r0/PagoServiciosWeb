@@ -16,6 +16,10 @@ export interface HistoryItemDto {
   fecha?: string;
   motivoRechazo?: string;
   codigoProveedor?: string;
+  urlLogo?: string;
+  servicio?: string;
+  leyenda?: string;
+  referencia?: string;
   localOnly?: boolean;
 }
 
@@ -26,6 +30,28 @@ export interface RejectedAttemptInput {
   monto: number;
   motivo: string;
   codigoProveedor?: string;
+  urlLogo?: string;
+  servicio?: string;
+  leyenda?: string;
+  referencia?: string;
+}
+
+function sanitizeStoredRejectionReason(reason?: string, providerCode?: string): string | undefined {
+  if (!reason) return reason;
+  const trimmed = reason.trim();
+  const lower = trimmed.toLowerCase();
+  if (
+    providerCode === '55' ||
+    lower.includes('validips') ||
+    lower.includes('validationcompleted=false') ||
+    lower.includes('isvalid=false')
+  ) {
+    return 'La compra fue rechazada por el proveedor por restricción de origen (IP no autorizada). No se realizó ningún cargo a tu cuenta.';
+  }
+  if (trimmed.startsWith('{') && trimmed.includes('=')) {
+    return 'La compra fue rechazada por el proveedor. No se realizó ningún cargo a tu cuenta.';
+  }
+  return trimmed;
 }
 
 const LOCAL_REJECTED_PREFIX = 'gp_rejected_history_';
@@ -76,8 +102,13 @@ export class HistoryService {
       monto: Number.isFinite(input.monto) ? input.monto : 0,
       estatus: 'RECHAZADA',
       fecha: new Date().toISOString(),
-      motivoRechazo: input.motivo.trim() || 'Compra rechazada.',
+      motivoRechazo:
+        sanitizeStoredRejectionReason(input.motivo, input.codigoProveedor) || 'Compra rechazada.',
       codigoProveedor: input.codigoProveedor,
+      urlLogo: input.urlLogo,
+      servicio: input.servicio,
+      leyenda: input.leyenda,
+      referencia: input.referencia,
       localOnly: true,
     };
 
@@ -197,7 +228,11 @@ export class HistoryService {
       const raw = localStorage.getItem(`${LOCAL_REJECTED_PREFIX}${numeroCuenta}`);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as HistoryItemDto[]) : [];
+      if (!Array.isArray(parsed)) return [];
+      return (parsed as HistoryItemDto[]).map((item) => ({
+        ...item,
+        motivoRechazo: sanitizeStoredRejectionReason(item.motivoRechazo, item.codigoProveedor),
+      }));
     } catch {
       return [];
     }

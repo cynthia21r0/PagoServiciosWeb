@@ -7,7 +7,7 @@ import { AlertService } from '../../core/services/alert.service';
 import { BackendValidators } from '../../core/validators/backend.validators';
 import { AppIconComponent } from '../../shared/icon/icon.component';
 import { TicketModalComponent } from '../../shared/ticket-modal/ticket-modal.component';
-import { AccountService } from '../accounts/account.service';
+import { AccountService, BankAccount } from '../accounts/account.service';
 import {
   CatalogProduct,
   getFixedPrice,
@@ -15,8 +15,8 @@ import {
   isReferenceProduct,
   resolveLogoUrl,
 } from '../catalog/catalog.service';
-import { HistoryService } from '../history/history.service';
-import { PurchaseService, TicketResponseDto } from './purchase.service';
+import { HistoryService, isRejectedStatus } from '../history/history.service';
+import { PurchaseOutcome, PurchaseService, TicketResponseDto } from './purchase.service';
 
 @Component({
   selector: 'app-purchase',
@@ -124,6 +124,12 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                   <span>Realizar otra compra</span>
                 </button>
               }
+              @if (out.kind === 'rejected' && lastRejectedTicket(); as rejTicket) {
+                <button type="button" class="btn btn-outline" (click)="activeTicket.set(rejTicket)">
+                  <app-icon name="receipt" [size]="17" />
+                  <span>Ver ticket de rechazo</span>
+                </button>
+              }
             </div>
           </div>
         }
@@ -199,15 +205,17 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
               </div>
 
               <div class="form-group">
-                <label for="pur-secret">NIP transaccional o contraseña de autorización *</label>
+                <label for="pur-secret">NIP transaccional (4 dígitos) *</label>
                 <div class="input-row">
                   <input
                     id="pur-secret"
                     [type]="showSecret() ? 'text' : 'password'"
-                    class="form-control"
+                    inputmode="numeric"
+                    class="form-control mono"
                     formControlName="passwordOPin"
-                    maxlength="30"
-                    placeholder="NIP de 4 dígitos o contraseña"
+                    maxlength="4"
+                    placeholder="••••"
+                    (input)="onPinInput($event)"
                     [class.is-invalid]="showErr('passwordOPin')"
                     [class.is-valid]="showValid('passwordOPin')"
                   />
@@ -215,13 +223,16 @@ import { PurchaseService, TicketResponseDto } from './purchase.service';
                     type="button"
                     class="btn btn-outline"
                     style="padding:10px 12px;"
-                    [attr.aria-label]="showSecret() ? 'Ocultar NIP o contraseña' : 'Mostrar NIP o contraseña'"
-                    [title]="showSecret() ? 'Ocultar NIP o contraseña' : 'Mostrar NIP o contraseña'"
+                    [attr.aria-label]="showSecret() ? 'Ocultar NIP' : 'Mostrar NIP'"
+                    [title]="showSecret() ? 'Ocultar NIP' : 'Mostrar NIP'"
                     (click)="showSecret.set(!showSecret())"
                   >
                     <app-icon [name]="showSecret() ? 'eye-off' : 'eye'" [size]="19" />
                   </button>
                 </div>
+                <span class="field-hint">
+                  {{ form.controls.passwordOPin.value.length }}/4 dígitos numéricos.
+                </span>
                 @if (showErr('passwordOPin')) {
                   <span class="field-error">{{ errOf('passwordOPin') }}</span>
                 }
@@ -299,6 +310,7 @@ export class PurchaseComponent implements OnInit {
   readonly showSecret = signal(false);
   readonly balanceError = signal<string | null>(null);
   readonly activeTicket = signal<TicketResponseDto | null>(null);
+  readonly lastRejectedTicket = signal<TicketResponseDto | null>(null);
 
   readonly form = this.fb.nonNullable.group({
     telefonoOreferencia: ['', [Validators.required]],
@@ -354,6 +366,15 @@ export class PurchaseComponent implements OnInit {
       input.value = clean;
     }
     this.form.controls.monto.setValue(clean);
+  }
+
+  onPinInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const clean = input.value.replace(/\D/g, '').slice(0, 4);
+    if (clean !== input.value) {
+      input.value = clean;
+    }
+    this.form.controls.passwordOPin.setValue(clean);
   }
 
   isAwaitingVerification(): boolean {
@@ -476,21 +497,21 @@ export class PurchaseComponent implements OnInit {
         : '';
       await this.alert.success('¡Compra exitosa!', `${result.message}${auth}`);
     } else if (result?.kind === 'rejected') {
+      const refValue = this.form.controls.telefonoOreferencia.value.trim();
       this.historyService.recordRejectedAttempt({
         numeroCuenta: acc.numeroCuenta,
         producto: p.nombreProducto,
-        upc: this.form.controls.telefonoOreferencia.value.trim() || p.idProducto,
+        upc: refValue || p.idProducto,
         monto: this.montoEfectivo(),
         motivo: result.message,
         codigoProveedor: result.providerCode,
+        urlLogo: p.urlLogo || resolveLogoUrl(p),
+        servicio: p.servicio,
+        leyenda: p.legend,
+        referencia: refValue,
       });
       void this.accountService.loadAccounts(true);
-      void this.historyService.loadInitial(acc.numeroCuenta);
-      const codeInfo = result.providerCode ? ` (Código: ${result.providerCode})` : '';
-      await this.alert.error(
-        'Compra rechazada',
-        `${result.message}${codeInfo}. El intento quedó registrado en tu historial.`
-      );
+      await this.mostrarTicketRechazado(p, acc, result);
     } else if (result?.kind === 'pending') {
       void this.historyService.loadInitial(acc.numeroCuenta);
       await this.alert.warning('Compra pendiente de conciliación', result.message);
@@ -512,19 +533,28 @@ export class PurchaseComponent implements OnInit {
       void this.historyService.loadInitial(acc.numeroCuenta);
       await this.alert.success('¡Compra confirmada!', result.message);
     } else if (result.kind === 'rejected') {
+      const refValue = this.form.controls.telefonoOreferencia.value.trim();
       if (p) {
         this.historyService.recordRejectedAttempt({
           numeroCuenta: acc.numeroCuenta,
           producto: p.nombreProducto,
-          upc: this.form.controls.telefonoOreferencia.value.trim() || p.idProducto,
+          upc: refValue || p.idProducto,
           monto: this.montoEfectivo(),
           motivo: result.message,
           codigoProveedor: result.providerCode,
+          urlLogo: p.urlLogo || resolveLogoUrl(p),
+          servicio: p.servicio,
+          leyenda: p.legend,
+          referencia: refValue,
         });
       }
       void this.accountService.loadAccounts(true);
-      void this.historyService.loadInitial(acc.numeroCuenta);
-      await this.alert.error('Compra rechazada', result.message);
+      if (p) {
+        await this.mostrarTicketRechazado(p, acc, result);
+      } else {
+        void this.historyService.loadInitial(acc.numeroCuenta);
+        await this.alert.error('Compra rechazada', result.message);
+      }
     } else if (result.kind === 'pending') {
       void this.historyService.loadInitial(acc.numeroCuenta);
       await this.alert.warning('Aún pendiente de conciliación', result.message);
@@ -546,8 +576,69 @@ export class PurchaseComponent implements OnInit {
     }
   }
 
+  private async mostrarTicketRechazado(
+    p: CatalogProduct,
+    acc: BankAccount,
+    result: PurchaseOutcome
+  ): Promise<void> {
+    const monto = this.montoEfectivo();
+    const refValue = this.form.controls.telefonoOreferencia.value.trim();
+
+    if (result.providerCode) {
+      await this.historyService.loadInitial(acc.numeroCuenta);
+      const now = Date.now();
+      const matched = this.historyService.items().find((item) => {
+        if (item.localOnly || item.folioTransaccion <= 0 || !isRejectedStatus(item.estatus)) {
+          return false;
+        }
+        const sameProduct =
+          item.producto.trim().toLowerCase() === p.nombreProducto.trim().toLowerCase();
+        const sameAmount = Math.abs(item.monto - monto) < 0.01;
+        if (!sameProduct || !sameAmount) return false;
+        if (!item.fecha) return true;
+        const ts = Date.parse(item.fecha);
+        return Number.isNaN(ts) || Math.abs(now - ts) <= 2 * 60 * 1000;
+      });
+      if (matched) {
+        try {
+          const officialTicket = await this.purchaseService.getTicket(matched.folioTransaccion);
+          this.lastRejectedTicket.set(officialTicket);
+          this.activeTicket.set(officialTicket);
+          return;
+        } catch {
+          // Si falla la consulta al servidor, se muestra el ticket construido localmente.
+        }
+      }
+    } else {
+      void this.historyService.loadInitial(acc.numeroCuenta);
+    }
+
+    const fallbackTicket: TicketResponseDto = {
+      titulo: 'Ticket de Operación Rechazada',
+      folio: 0,
+      upc: '',
+      servicio: p.servicio || 'GestoPago',
+      producto: p.nombreProducto,
+      urlLogo: p.urlLogo || resolveLogoUrl(p),
+      referenciaOTelefono: refValue || p.idProducto,
+      monto,
+      saldoDisponible: acc.saldo,
+      numeroCuenta: acc.numeroCuenta,
+      fechaOperacion: new Date().toISOString(),
+      estatus: 'OPERACIÓN RECHAZADA',
+      mensaje: result.message,
+      codigoRespuesta: result.providerCode,
+      leyenda:
+        p.legend || 'La operación fue rechazada. No se aplicó ningún cargo a su cuenta.',
+      emisor: 'GestoPago',
+    };
+    this.lastRejectedTicket.set(fallbackTicket);
+    this.activeTicket.set(fallbackTicket);
+  }
+
   nuevaCompra(): void {
     this.form.controls.passwordOPin.reset('');
+    this.lastRejectedTicket.set(null);
     this.purchaseService.startNewIntent();
     void this.router.navigate(['/catalogo']);
   }

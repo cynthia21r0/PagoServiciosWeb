@@ -59,7 +59,7 @@ import { AppIconComponent } from '../icon/icon.component';
 
             @if (t.mensaje) {
               <dt style="color:var(--text-secondary);">Mensaje</dt>
-              <dd style="margin:0;text-align:right;font-weight:600;">{{ t.mensaje }}</dd>
+              <dd style="margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere;word-break:break-word;">{{ t.mensaje }}</dd>
             }
 
             <dt style="color:var(--text-secondary);">Producto</dt>
@@ -79,8 +79,10 @@ import { AppIconComponent } from '../icon/icon.component';
             <dt style="color:var(--text-secondary);">Cuenta</dt>
             <dd class="mono" style="margin:0;text-align:right;">{{ t.numeroCuenta }}</dd>
 
-            <dt style="color:var(--text-secondary);">UPC</dt>
-            <dd class="mono" style="margin:0;text-align:right;">{{ t.upc }}</dd>
+            @if (t.upc && t.upc !== 'N/A') {
+              <dt style="color:var(--text-secondary);">UPC</dt>
+              <dd class="mono" style="margin:0;text-align:right;">{{ t.upc }}</dd>
+            }
 
             @if (t.numeroAutorizacion) {
               <dt style="color:var(--text-secondary);">Autorización</dt>
