@@ -2,7 +2,7 @@ export const environment = {
   production: false,
   appEnv: 'development',
   // apiBaseUrl: 'http://localhost:8081',
-  apiBaseUrl: 'https://gestopago-api-qqke.onrender.com',
+  apiBaseUrl: 'https://gestopago-api-wp1y.onrender.com',
   postaliaApiUrl: 'https://postalia.com.mx/api/codigos-postales',
   postaliaApiKey: '230|bTtmlBGQrmaHUo2kvlsinwDzt7ChFRFwHHuWes8Lc984830e',
   httpTimeoutMs: 45000,
