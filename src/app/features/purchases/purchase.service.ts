@@ -40,6 +40,7 @@ export interface TicketResponseDto {
   idTransaccionProveedor?: string;
   servicio: string;
   producto: string;
+  urlLogo?: string;
   referenciaOTelefono: string;
   monto: number;
   saldoDisponible?: number;

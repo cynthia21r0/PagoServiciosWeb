@@ -1,5 +1,6 @@
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, input, output } from '@angular/core';
+import { Component, effect, input, output, signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
 import { TicketResponseDto } from '../../features/purchases/purchase.service';
 import { AppIconComponent } from '../icon/icon.component';
 
@@ -21,6 +22,22 @@ import { AppIconComponent } from '../icon/icon.component';
               <span>Cerrar</span>
             </button>
           </div>
+
+          @if (logoSrc(t); as src) {
+            @if (!logoError()) {
+              <div style="display:flex;justify-content:center;margin:4px 0 14px;">
+                <div style="background:#ffffff;border:1px solid var(--border-dark);border-radius:14px;padding:10px 14px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+                  <img
+                    [src]="src"
+                    [alt]="t.servicio || t.producto"
+                    style="display:block;width:64px;height:64px;object-fit:contain;"
+                    (error)="logoError.set(true)"
+                  />
+                </div>
+              </div>
+            }
+          }
+
           <hr style="border:0;border-top:1px solid var(--border-dark);margin:12px 0;" />
           <dl style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0;font-size:0.88rem;">
             <dt style="color:var(--text-secondary);">Folio</dt>
@@ -117,6 +134,24 @@ import { AppIconComponent } from '../icon/icon.component';
 export class TicketModalComponent {
   readonly ticket = input<TicketResponseDto | null>(null);
   readonly closed = output<void>();
+  readonly logoError = signal(false);
+
+  constructor() {
+    effect(() => {
+      this.ticket();
+      this.logoError.set(false);
+    });
+  }
+
+  logoSrc(t: TicketResponseDto): string | null {
+    const raw = t.urlLogo?.trim();
+    if (!raw) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    const path = raw.startsWith('/') ? raw : `/${raw}`;
+    return `${environment.apiBaseUrl}${path}`;
+  }
 
   imprimir(): void {
     window.print();
