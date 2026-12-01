@@ -205,7 +205,7 @@ type StatusFilter = 'TODOS' | 'EXITOSAS' | 'RECHAZADAS' | 'PENDIENTES';
                     </span>
                   </td>
                   <td class="mono px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    {{ item.numAutorizacion || item.upc }}
+                    {{ item.referencia || item.numAutorizacion || item.upc }}
                   </td>
                   <td
                     class="whitespace-nowrap px-4 py-3.5 text-right font-bold"

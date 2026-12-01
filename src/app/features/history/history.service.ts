@@ -181,7 +181,19 @@ export class HistoryService {
         }
       )
     );
-    return res.data ?? [];
+    return (res.data ?? []).map((item) => ({
+      ...item,
+      numAutorizacion:
+        item.numAutorizacion &&
+        item.numAutorizacion.trim() !== '-1' &&
+        item.numAutorizacion.trim() !== '0'
+          ? item.numAutorizacion.trim()
+          : undefined,
+      motivoRechazo: sanitizeStoredRejectionReason(
+        item.motivoRechazo,
+        item.codigoProveedor
+      ),
+    }));
   }
 
   private mergeWithLocalRejected(
@@ -193,21 +205,33 @@ export class HistoryService {
       return serverItems;
     }
 
-    const serverRejected = serverItems.filter((item) => isRejectedStatus(item.estatus));
+    const enrichedServer = serverItems.map((item) => ({ ...item }));
     const survivingLocal: HistoryItemDto[] = [];
+    const fiveMinutesMs = 5 * 60 * 1000;
+    const sixHoursMs = 6 * 60 * 60 * 1000;
 
     for (const local of localItems) {
       const localTime = local.fecha ? Date.parse(local.fecha) : NaN;
-      const matchedInServer = serverRejected.some((srv) => {
+      const matched = enrichedServer.find((srv) => {
+        if (!isRejectedStatus(srv.estatus)) return false;
         const sameProduct =
           srv.producto.trim().toLowerCase() === local.producto.trim().toLowerCase();
         const sameAmount = Math.abs(srv.monto - local.monto) < 0.01;
         if (!sameProduct || !sameAmount) return false;
         if (Number.isNaN(localTime) || !srv.fecha) return true;
         const srvTime = Date.parse(srv.fecha);
-        return Number.isNaN(srvTime) || Math.abs(srvTime - localTime) <= 2 * 60 * 1000;
+        if (Number.isNaN(srvTime)) return true;
+        const diff = Math.abs(srvTime - localTime);
+        return diff <= fiveMinutesMs || Math.abs(diff - sixHoursMs) <= fiveMinutesMs;
       });
-      if (!matchedInServer) {
+      if (matched) {
+        if (!matched.motivoRechazo && local.motivoRechazo) {
+          matched.motivoRechazo = local.motivoRechazo;
+        }
+        if (!matched.referencia && local.referencia) {
+          matched.referencia = local.referencia;
+        }
+      } else {
         survivingLocal.push(local);
       }
     }
@@ -216,7 +240,7 @@ export class HistoryService {
       this.writeLocalRejected(numeroCuenta, survivingLocal);
     }
 
-    return [...survivingLocal, ...serverItems].sort((a, b) => {
+    return [...survivingLocal, ...enrichedServer].sort((a, b) => {
       const ta = a.fecha ? Date.parse(a.fecha) : 0;
       const tb = b.fecha ? Date.parse(b.fecha) : 0;
       return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);

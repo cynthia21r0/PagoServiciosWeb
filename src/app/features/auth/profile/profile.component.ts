@@ -486,19 +486,19 @@ export class ProfileComponent implements OnInit {
   });
 
   readonly ingresoOptions = computed(() => {
-    const currentVal = this.profile()?.ingresoMensual;
+    const currentVal = Number(this.profile()?.ingresoMensual ?? 0);
     const list: { value: string; label: string }[] = RANGOS_INGRESO_MENSUAL.map((r) => ({
-      value: String(r.value),
+      value: r.value,
       label: r.label,
     }));
-    if (currentVal && Number.isFinite(currentVal)) {
-      const normalized = String(Number(currentVal));
-      if (!list.some((item) => Number(item.value) === Number(currentVal))) {
+    if (Number.isFinite(currentVal) && currentVal > 0) {
+      const matched = list.find((item) => Math.abs(Number(item.value) - currentVal) < 0.01);
+      if (!matched) {
         const formatted = new Intl.NumberFormat('es-MX', {
           style: 'currency',
           currency: 'MXN',
         }).format(currentVal);
-        list.unshift({ value: normalized, label: `Actual (${formatted})` });
+        list.unshift({ value: currentVal.toFixed(2), label: `Actual (${formatted})` });
       }
     }
     return list;
@@ -548,9 +548,13 @@ export class ProfileComponent implements OnInit {
   }
 
   private llenarFormulario(p: UserProfile): void {
+    const rawIncome = Number(p.ingresoMensual ?? 0);
+    const matchedIncome = RANGOS_INGRESO_MENSUAL.find(
+      (r) => Math.abs(r.amount - rawIncome) < 0.01
+    );
     const ingresoStr =
-      p.ingresoMensual !== null && p.ingresoMensual !== undefined
-        ? String(Number(p.ingresoMensual))
+      Number.isFinite(rawIncome) && rawIncome > 0
+        ? (matchedIncome ? matchedIncome.value : rawIncome.toFixed(2))
         : '';
 
     this.coloniasDisponibles.set([]);
