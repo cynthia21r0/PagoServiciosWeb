@@ -115,9 +115,8 @@ import { AppIconComponent } from '../icon/icon.component';
           </dl>
 
           @if (t.leyenda) {
-            <div style="margin:14px 0 0;padding:12px;border-radius:10px;background:rgba(220,38,38,0.08);border:1px solid rgba(220,38,38,0.25);font-size:0.8rem;">
-              <div style="font-weight:700;margin-bottom:4px;">Dudas y aclaraciones</div>
-              <div style="color:var(--text-secondary);">{{ t.leyenda }}</div>
+            <div style="margin:14px 0 0;padding:12px;border-radius:10px;background:rgba(220,38,38,0.08);border:1px solid rgba(220,38,38,0.25);font-size:0.82rem;line-height:1.45;color:var(--text-secondary);">
+              {{ t.leyenda }}
             </div>
           }
 
